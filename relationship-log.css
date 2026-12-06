@@ -71,7 +71,7 @@
 }
 
 .relationship-log-filters button {
-  min-height: 36px;
+  min-height: 44px;
   padding: 7px 10px;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -437,4 +437,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .relationship-entry.is-search-target .relationship-entry-body { animation: none; background: rgba(185, 155, 107, .11); }
+}
+
+.relationship-mobile-break { display: none; }
+@media (max-width: 620px) {
+  .relationship-mobile-break { display: inline; }
 }

@@ -96,7 +96,7 @@
     },
     memories: {
       kicker: 'Our real days',
-      title: '好的坏的，都是我们一起走过的。',
+      title: '好的坏的，都是我们<span class="mobile-line-break"><br></span>一起走过的。',
       copy: '记住开心，也记住吵架之后怎么重新理解彼此。关系不是完美记录，而是每一次愿意继续靠近。',
       actions: [
         { label: '记录一件事', action: 'new-relationship', primary: true },
@@ -106,7 +106,7 @@
     },
     life: {
       kicker: 'What we eat',
-      title: '今天想吃什么，就一起点。',
+      title: '今天想吃<span class="mobile-line-break"><br></span>什么，就一起点。',
       copy: '菜谱、点菜、采购和做饭记录不再只是工具，而是我们一起生活的味道。',
       actions: [
         { label: '开始点菜', action: 'order', primary: true },
@@ -116,7 +116,7 @@
     },
     us: {
       kicker: 'Just the two of us',
-      title: '只属于我们两个人的部分。',
+      title: '只属于我们<span class="mobile-line-break"><br></span>两个人的部分。',
       copy: '愿望、礼物、秘密的信、小档案，以及双人云同步和通知设置。',
       actions: [
         { label: '编辑小档案', action: 'profile', primary: true },

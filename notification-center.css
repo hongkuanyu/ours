@@ -329,8 +329,8 @@
 
 @media (max-width: 380px) {
   .app-topbar-actions { gap: 4px; }
-  .app-round-action { width: 34px; height: 34px; }
-  .app-round-action svg { width: 18px; height: 18px; }
+  .app-round-action { width: 40px; height: 40px; }
+  .app-round-action svg { width: 19px; height: 19px; }
   .notification-time-grid { grid-template-columns: 1fr; }
   .notification-main { grid-template-columns: 32px minmax(0,1fr) auto; gap: 8px; padding-left: 10px; }
   .notification-category-icon { width: 31px; height: 31px; border-radius: 11px; font-size: 17px; }

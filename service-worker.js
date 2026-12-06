@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ours-supper-v45';
+const CACHE_NAME = 'ours-supper-v46';
 const APP_SHELL = [
   './', './index.html', './styles.css', './third-pass.css', './life-tools.css', './app-shell.css', './liquid-dock.css', './together-plus.css', './relationship-log.css', './cloud-sync.css', './notification-center.css', './app.js', './config.js', './cloud-config.js',
   './manifest.webmanifest', './menu-extra.js', './store.js', './profile.js', './features.js', './second-pass.js', './third-pass.js', './life-tools.js', './liquid-dock.js', './app-shell.js', './together-plus.js', './relationship-log.js', './cloud-sync.js', './notification-center.js', './assets/icon.svg', './assets/icon-maskable.svg', './assets/pig-icon.jpg', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-maskable-512.png', './assets/apple-touch-icon.png', './assets/favicon-32.png',

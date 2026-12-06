@@ -14,13 +14,13 @@
 .today-card small { display: block; margin-top: 8px; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.55; text-overflow: ellipsis; }
 .today-card-wide, .today-card-memory { grid-column: span 2; }
 .backup-nudge { margin: 0; padding: 12px 14px; border-left: 2px solid var(--wine); color: var(--muted); background: rgba(231,185,187,.13); font-size: 12px; line-height: 1.7; }
-.backup-nudge button { min-height: 36px; margin-left: 6px; color: var(--wine); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.backup-nudge button { min-height: 44px; margin-left: 6px; color: var(--wine); background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 .schedule-section { background: linear-gradient(145deg,rgba(243,236,228,.96),rgba(250,246,240,.9)); border-top: 1px solid var(--line); }
 .schedule-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; margin-bottom: 34px; }
 .schedule-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .schedule-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
 .segmented-control { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: rgba(255,255,255,.5); }
-.segmented-control button { min-height: 38px; padding: 7px 14px; border-radius: var(--radius-pill); color: var(--muted); background: transparent; font-size: 12px; }
+.segmented-control button { min-height: 44px; padding: 7px 14px; border-radius: var(--radius-pill); color: var(--muted); background: transparent; font-size: 12px; }
 .segmented-control button.is-active { color: var(--paper); background: var(--wine); }
 .schedule-date-nav { display: flex; align-items: center; gap: 5px; }
 .schedule-date-nav button { min-width: 40px; min-height: 40px; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--wine); background: rgba(255,255,255,.5); font-size: 12px; }
@@ -36,7 +36,7 @@
 .calendar-cell:nth-child(7n) { border-right: 0; }
 .calendar-cell.is-outside { opacity: .42; }
 .calendar-cell.is-today { background: rgba(231,185,187,.15); box-shadow: inset 0 0 0 1px rgba(114,47,66,.24); }
-.calendar-day-number { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; color: var(--ink-text); background: transparent; font-size: 12px; }
+.calendar-day-number { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: var(--ink-text); background: transparent; font-size: 12px; }
 .calendar-cell.is-today .calendar-day-number { color: var(--paper); background: var(--wine); }
 .calendar-events { display: grid; gap: 4px; margin-top: 4px; }
 .calendar-event { display: grid; gap: 2px; width: 100%; padding: 5px 6px; border-left: 2px solid var(--wine); border-radius: 3px; color: var(--ink-text); background: rgba(114,47,66,.08); text-align: left; }
