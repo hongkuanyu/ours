@@ -539,8 +539,7 @@
       </form>
       <div class="plus-toolbar" role="group" aria-label="礼物筛选"><button type="button" data-gift-filter="active" class="is-active">进行中</button><button type="button" data-gift-filter="given">已送出</button><button type="button" data-gift-filter="all">全部</button></div>
       <div class="plus-gift-grid" id="giftList"></div>`;
-    const dateIdeas = $('.app-date-ideas', lifeView);
-    lifeView.insertBefore(section, dateIdeas || null);
+    lifeView.append(section);
     $('#giftForm').addEventListener('submit', saveGiftForm);
     $('#giftCancelEdit').addEventListener('click', () => fillGiftForm());
     $('#giftShelf').addEventListener('click', (event) => {

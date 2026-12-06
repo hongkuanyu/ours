@@ -2,8 +2,8 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const sectionTitles = {
-    home: '首页', recent: '近期', schedule: '日程', menu: '今晚私厨', memories: '回忆', wishes: '共同愿望',
-    daily: '每日心里话', play: '一起玩', 'play-more': '约会与问答', vault: '我们的秘密',
+    home: '今天', recent: '近期', schedule: '约会', menu: '点菜', memories: '点滴', wishes: '愿望',
+    relationshipLog: '关系日志', daily: '每日心里话', vault: '我们',
   };
   const shellSelectors = ['main', '.site-footer', '.mobile-dock', '.order-fab'];
   let menuTrigger = null;
@@ -90,7 +90,7 @@
       if (rect.top <= threshold && rect.bottom > threshold) active = item;
     });
     const activeId = active?.id || 'home';
-    const navId = activeId === 'recent' ? 'home' : activeId === 'play-more' ? 'play' : activeId;
+    const navId = activeId === 'recent' ? 'home' : activeId === 'relationshipLog' ? 'memories' : activeId;
     const label = sectionTitles[activeId] || '首页';
     const context = $('#brandSection');
     if (context && context.textContent !== label) context.textContent = label;
@@ -192,15 +192,7 @@
         }, 30);
       }
 
-      if (event.target.closest('#drawDateIdea')) {
-        const result = $('#dateIdeaResult');
-        window.setTimeout(() => {
-          if (!result) return;
-          result.classList.remove('is-revealed');
-          void result.offsetWidth;
-          result.classList.add('is-revealed');
-        }, 80);
-      }      if (event.target.closest('#memoryYearFilter button, #memoryViewToggle button')) {
+      if (event.target.closest('#memoryYearFilter button, #memoryViewToggle button')) {
         const grid = $('#memoryGrid');
         grid?.classList.add('is-filtering');
         window.setTimeout(() => grid?.classList.remove('is-filtering'), 220);

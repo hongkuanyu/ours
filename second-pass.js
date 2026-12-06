@@ -106,7 +106,7 @@
       cookingCard.onclick = () => window.OURS_APP?.openDish?.(logs[0].dish.id);
     } else {
       cookingCard.querySelector('strong').textContent = '还没有做菜记录';
-      cookingCard.querySelector('small').textContent = '从私厨开始第一道菜';
+      cookingCard.querySelector('small').textContent = '从点菜开始第一道菜';
       cookingCard.onclick = () => $('#menu')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
     }
 

@@ -254,19 +254,7 @@ img.media-loaded { opacity: 1; }
 .mobile-dock .dock-more {
   font-size: 11px;
 }
-.section-aside,
-.memory-summary p,
-.dish-desc,
-.memory-copy span,
-.recipe-columns li,
-.daily-note-form label,
-.daily-note-form textarea,
-.wish-form input,
-.vault-form small,
-.vault-form label,
-.quiz-summary small,
-.game-meta,
-.date-idea-result small {
+.section-aside, .memory-summary p, .dish-desc, .memory-copy span, .recipe-columns li, .daily-note-form label, .daily-note-form textarea, .wish-form input, .vault-form small, .vault-form label{
   font-size: 14px;
   line-height: 1.72;
 }
@@ -441,12 +429,6 @@ html.motion-ready :is(.hero-note, .hero-actions, .daily-note, .hero-stage).is-vi
 .daily-note-item p { color: var(--text-secondary); font-size: 18px; }
 .daily-note-item button { width: 44px; height: 44px; }
 
-/* Games */
-.game-board { border-radius: var(--radius-md); }
-.game-meta button, .date-idea-actions button, .quiz-manage-button { min-height: 44px; font-size: 12px; }
-.date-box, .quiz-card { border-radius: var(--radius-md); }
-.date-idea-result { transition: background 240ms ease, transform 360ms var(--ease-out); }
-.date-idea-result.is-revealed { animation: idea-reveal 460ms var(--ease-out); }
 @keyframes idea-reveal { from { opacity: .35; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Secret letter */
@@ -508,19 +490,8 @@ input::placeholder, textarea::placeholder { opacity: .7; }
   backdrop-filter: blur(8px) saturate(.8);
 }
 .close-button { min-width: 44px; min-height: 44px; border-radius: 50%; }
-.dish-dialog,
-.dish-editor,
-.memory-dialog,
-.memory-editor,
-.mini-dialog,
-.quiz-dialog,
-.cooking-mode-dialog,
-.cooking-result-dialog,
-.year-review-dialog,
-.profile-dialog,
-.shopping-drawer,
-.order-drawer { box-shadow: var(--shadow-night); }
-.profile-dialog, .memory-editor, .mini-dialog, .dish-editor, .quiz-dialog { border-radius: 5px; }
+.dish-dialog, .dish-editor, .memory-dialog, .memory-editor, .mini-dialog, .cooking-mode-dialog, .cooking-result-dialog, .year-review-dialog, .profile-dialog, .shopping-drawer, .order-drawer{ box-shadow: var(--shadow-night); }
+.profile-dialog, .memory-editor, .mini-dialog, .dish-editor{ border-radius: 5px; }
 .year-review-dialog, .cooking-mode-dialog, .cooking-result-dialog { border-radius: 5px; }
 .memory-editor .editor-actions,
 .dish-editor .editor-actions { border-radius: var(--radius-sm); }
@@ -632,10 +603,10 @@ input::placeholder, textarea::placeholder { opacity: .7; }
   .daily-note-form .primary-button { width: 100%; }
   .daily-notes-panel { padding: 18px; }
   .daily-note-item p { font-size: 17px; }
-  .date-box, .quiz-card { padding: 28px 20px; }
-  .date-box h2, .quiz-card h2 { font-size: clamp(40px, 11vw, 54px); }
-  .date-idea-actions { flex-direction: column; }
-  .date-idea-actions button { width: 100%; }
+
+
+
+
   .vault-layout { gap: 28px; }
   .vault-form > div { display: grid; grid-template-columns: 1fr; gap: 10px; }
   .vault-form .primary-button { width: 100%; }
@@ -655,11 +626,7 @@ input::placeholder, textarea::placeholder { opacity: .7; }
   .field input, .field textarea, .field select { min-height: 50px; }
   .field textarea { min-height: 110px; }
 
-  .mini-dialog,
-  .quiz-dialog,
-  .profile-dialog,
-  .memory-editor,
-  .cooking-result-dialog {
+  .mini-dialog, .profile-dialog, .memory-editor, .cooking-result-dialog{
     top: auto;
     right: 0;
     bottom: 0;
@@ -674,21 +641,11 @@ input::placeholder, textarea::placeholder { opacity: .7; }
     transform: translateY(102%);
     transition: transform var(--duration-sheet) var(--ease-out), opacity 240ms ease;
   }
-  .mini-dialog.is-open,
-  .quiz-dialog.is-open,
-  .profile-dialog.is-open,
-  .memory-editor.is-open,
-  .cooking-result-dialog.is-open {
+  .mini-dialog.is-open, .profile-dialog.is-open, .memory-editor.is-open, .cooking-result-dialog.is-open{
     opacity: 1;
     transform: translateY(0);
   }
-  .mini-dialog::before,
-  .quiz-dialog::before,
-  .profile-dialog::before,
-  .memory-editor::before,
-  .cooking-result-dialog::before,
-  .order-drawer::before,
-  .shopping-drawer::before {
+  .mini-dialog::before, .profile-dialog::before, .memory-editor::before, .cooking-result-dialog::before, .order-drawer::before, .shopping-drawer::before{
     display: block;
     width: 42px;
     height: 4px;
@@ -699,14 +656,9 @@ input::placeholder, textarea::placeholder { opacity: .7; }
     opacity: .2;
   }
   .mini-dialog { padding: 28px 22px calc(24px + env(safe-area-inset-bottom)); }
-  .profile-dialog,
-  .memory-editor,
-  .cooking-result-dialog,
-  .quiz-dialog { padding-bottom: env(safe-area-inset-bottom); }
-  .profile-dialog > header,
-  .cooking-result-dialog > header,
-  .quiz-dialog > header { padding-top: 16px; }
-  .profile-dialog h2, .cooking-result-dialog h2, .quiz-dialog h2 { font-size: clamp(36px, 10.5vw, 46px); }
+  .profile-dialog, .memory-editor, .cooking-result-dialog{ padding-bottom: env(safe-area-inset-bottom); }
+  .profile-dialog > header, .cooking-result-dialog > header{ padding-top: 16px; }
+  .profile-dialog h2, .cooking-result-dialog h2{ font-size: clamp(36px, 10.5vw, 46px); }
   .memory-editor { padding-bottom: env(safe-area-inset-bottom); }
   .memory-editor-layout { padding-top: 16px; }
   .order-drawer,
@@ -806,17 +758,13 @@ input::placeholder, textarea::placeholder { opacity: .7; }
     background: var(--night);
     box-shadow: 0 -16px 34px rgba(0, 0, 0, .24);
   }
-  .profile-dialog > header,
-  .cooking-result-dialog > header,
-  .quiz-dialog > header,
-  .memory-editor > .editor-head {
+  .profile-dialog > header, .cooking-result-dialog > header, .memory-editor > .editor-head{
     position: sticky;
     z-index: 4;
     top: 0;
   }
   .profile-dialog > header { background: var(--paper); }
-  .cooking-result-dialog > header,
-  .quiz-dialog > header { background: var(--night); }
+  .cooking-result-dialog > header{ background: var(--night); }
   .memory-editor > .editor-head { background: var(--paper); }
 }
 .profile-utilities {

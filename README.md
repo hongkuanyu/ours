@@ -1,6 +1,6 @@
 # OURS — A Little World for Two
 
-两个人的私人数字空间：回忆相册、恋爱纪念日、共同愿望、每日心里话、私人餐厅、沉浸式做菜、采购清单、小游戏和加密情书。无需账号，数据默认只保存在当前设备。
+两个人的私人数字空间：关系日志、回忆相册、约会计划、共同愿望、每日心里话、点菜、沉浸式做菜、采购清单和加密情书。无需账号，数据默认只保存在当前设备。
 
 线上版本：https://hongkuanyu.github.io/ours/
 
@@ -17,7 +17,8 @@
 - 做菜成果：日期、评分、心得、她的反馈和成品照片
 - 做菜成果一键预填为回忆；历史做菜记录稍后也能补进回忆；回忆可反向跳回菜谱
 - 愿望完成日期、愿望与回忆双向关联
-- 每日心里话、约会盲盒、情侣默契问答、自定义问题和翻牌小游戏
+- 关系日志：日常、约会、吵架、和好、特别事件，支持筛选、编辑、删除、搜索和云同步
+- 每日心里话、照片回忆和共同纪念日
 - 本地 AES-GCM 加密情书
 - 小档案设置：昵称、在一起日期、生日、喜欢的颜色、下次见面、首页封面照片
 - 智能菜谱识别预览：抖音 / 小红书分享文案、分享标题、复合食材、食材单位、编号步骤和短链接限制提示
@@ -58,7 +59,7 @@
 - 减少动态模式会关闭光标跟随、视差、持续背景动画和大幅度位移
 - JavaScript 未能启动时，标题和核心内容仍保持可见，不会出现整屏透明
 - 新增页面与设置弹窗均支持 ESC、Tab 焦点循环、背景 inert 和焦点返回
-- Service Worker 当前版本为 `ours-supper-v44`
+- Service Worker 当前版本为 `ours-supper-v45`
 - PWA 图标采用用户提供的原创手绘粉猪插画，经过正方形适配、模板安全区与平台水印清理，提供 Any、Maskable、Apple Touch 与 32px favicon 版本
 
 ## App Shell 3.0（Phase 1）
@@ -70,10 +71,10 @@
 - 桌面端使用固定侧边导航与主内容工作区；移动端使用统一顶栏、固定 App Shell 和悬浮 Liquid Glass 底部导航
 - 底部导航使用五个本地 SVG 线性图标、持续存在的玻璃 Active Indicator、连续位移和回弹动画
 - 全局快捷添加支持回忆、约会、愿望、菜谱和心里话，并根据内容自动进入对应主页面
-- 全局搜索、设置、提醒、日程、愿望、日记、菜单、采购、游戏、情书与备份继续复用原有数据与事件
+- 全局搜索、设置、提醒、约会、愿望、日记、点菜、关系日志、情书与备份继续复用原有数据与事件
 - PWA 启动入口改为「今天」，Manifest 快捷方式支持“添加回忆 / 新建约会”
 - Service Worker 使用网络优先脚本加载和版本化离线缓存，并提供应用内更新提示
-- 新增 `app-shell.css`、`app-shell.js`、`liquid-dock.css` 和 `liquid-dock.js`，保留现有 localStorage、IndexedDB 照片和 Schema 5 数据结构
+- 新增 `app-shell.css`、`app-shell.js`、`liquid-dock.css` 和 `liquid-dock.js`，保留现有 localStorage、IndexedDB 照片和旧备份兼容能力
 
 ### Liquid Glass 导航精修
 
@@ -97,7 +98,7 @@
 - 回忆标签会进入全局搜索；照片仍保存在 IndexedDB，并随备份完整导出 / 恢复
 - 日记增强：草稿自动保存、刷新恢复、编辑已有日记、删除确认和更新时间
 - 全局搜索新增待办、礼物、喜好类型和对应筛选、结果定位
-- Schema 升级为 `5`，新增 `ours-todos-v1`、`ours-gifts-v1`、`ours-preferences-v1`、`ours-diary-drafts-v1`
+- Schema 升级为 `6`，新增关系日志 `ours-relationship-log-v1`，并保留旧版游戏数据键用于备份兼容
 - 旧版备份 1–4 仍可导入；导入失败继续使用快照回滚
 - 双人云端客户端与数据库权限脚本已落地，但默认关闭；未配置真实 Supabase 前不会上传或读取私人云端数据，配置与验收步骤见 `docs/cloud-couple-mode.md`
 ## 实用功能升级（第一阶段）
@@ -110,7 +111,7 @@
 - 手动采购项和已勾选状态不会在重新生成清单时被静默清除
 - 全局搜索不索引加密情书，只搜索本地已授权的明文记录
 - `.ics` 使用当前设备本地民用时间，年度生日和纪念日标记为每年重复
-- 数据 Schema 升级为 `5`，旧版备份仍可导入
+- 数据 Schema 升级为 `6`，旧版备份仍可导入
 
 ## 修改属于你们的内容
 
@@ -121,7 +122,6 @@
 - `birthday`：生日月份和日期
 - `memories`：初始占位回忆
 - `wishes`：初始愿望
-- `gamePairs`：翻牌配对内容
 - `vault`：加密信件数据
 
 日常个性化不需要改代码，直接打开页面右上角「设置」：
@@ -140,7 +140,7 @@
 ## 本地数据与备份
 
 - 照片保存在 IndexedDB（数据库 `ours-local-media`）
-- 菜谱、愿望、做菜记录、愿望纪念关联、小档案、采购清单、见面日期、每日记录和问答结果保存在 localStorage
+- 菜谱、愿望、做菜记录、愿望纪念关联、小档案、采购清单、见面日期、每日记录和关系日志保存在 localStorage
 - 导出备份会包含 localStorage 记录与 IndexedDB 照片
 - 备份文件可能包含私人照片、信件线索和生活记录，只应保存在你信任的设备
 - 导入前会校验版本、结构、字段类型、照片格式、数量和大小
@@ -208,7 +208,7 @@ python -m http.server 4192 --bind 127.0.0.1
 
 - 五页 Hash 路由、浏览器前进 / 返回、页面级滚动位置恢复和旧链接映射
 - Liquid Glass 底部导航、桌面侧边导航、快捷添加 Sheet、全局搜索与设置入口
-- PWA 快捷方式、Service Worker `ours-supper-v44` 离线缓存与更新提示
+- PWA 快捷方式、Service Worker `ours-supper-v45` 离线缓存与更新提示
 - 320×568、375×812、390×844、430×932、768×1024、1024×768、1440×900
 - iPhone 15 尺寸移动端触控模拟：五页导航、快捷添加、安全区与 58px 以上触控目标
 - 菜谱分享文案识别：菜名、3 种复合食材、3 个步骤、来源平台与链接清洗
@@ -228,19 +228,19 @@ python -m http.server 4192 --bind 127.0.0.1
 - 全局搜索关键词高亮、类型 / 日期 / 状态筛选和结果跳转
 - 回忆照片墙 / 时光胶片切换、照片详情和全屏浏览
 - 愿望新增、完成动画和愿望纪念
-- 约会盲盒、默契问答、翻牌游戏、情书开封
+- 关系日志、约会安排、点菜与情书开封
 - 年度回顾、小档案设置、安装 / 导出 / 导入入口
 - 智能菜谱短链接限制、完整文案预览、覆盖前确认
 - 导出、损坏备份拒绝、有效备份往返
 - 弹窗 ESC、Tab 焦点循环、背景 inert、关闭后焦点恢复
-- PWA 离线打开、Service Worker `ours-supper-v44` 缓存
+- PWA 离线打开、Service Worker `ours-supper-v45` 缓存
 - Reduced Motion 下持续动画、光标跟随和视差均关闭
 
 Safari 的完整安装、系统分享面板、软键盘和真实 iPhone 安全区域仍需要在设备上复测。当前移动端测试是 iPhone 设备参数模拟，不等同于真实 iOS Safari；Android Chrome 真机、已安装 PWA、真实 Supabase 双账号/RLS、VAPID Edge Function 和系统推送也尚未验证。
 
 ## GitHub Pages
 
-推送到 `main` 后，`.github/workflows/pages.yml` 会自动发布。当前 Service Worker 缓存版本是 `ours-supper-v44`，应用外壳同时包含 `profile.js`、`second-pass.js`、`third-pass.css`、`third-pass.js`、`life-tools.css`、`life-tools.js`、`app-shell.css`、`app-shell.js`、`liquid-dock.css`、`liquid-dock.js`、`together-plus.css`、`together-plus.js`、`cloud-config.js`、`cloud-sync.css`、`cloud-sync.js`、`notification-center.css` 和 `notification-center.js`。
+推送到 `main` 后，`.github/workflows/pages.yml` 会自动发布。当前 Service Worker 缓存版本是 `ours-supper-v45`，应用外壳同时包含 `profile.js`、`second-pass.js`、`third-pass.css`、`third-pass.js`、`life-tools.css`、`life-tools.js`、`app-shell.css`、`app-shell.js`、`relationship-log.css`、`relationship-log.js`、`liquid-dock.css`、`liquid-dock.js`、`together-plus.css`、`together-plus.js`、`cloud-config.js`、`cloud-sync.css`、`cloud-sync.js`、`notification-center.css` 和 `notification-center.js`。
 
 更新脚本或样式后应继续提升 `service-worker.js` 中的缓存版本。已安装 PWA 重新打开时使用网络优先策略获取新版脚本；离线时回退到缓存。
 

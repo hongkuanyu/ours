@@ -1268,162 +1268,6 @@
     });
     renderShopping();
   }
-  const dateIdeas = [
-    { title: '去附近散步，不设目的地', hint: '把手机收起来，走到想回家为止。' },
-    { title: '一起做一道没做过的菜', hint: '可以从今晚菜单里随机挑一道。' },
-    { title: '在家看一部电影', hint: '准备两杯饮料，关灯，把手机调成静音。' },
-    { title: '去吃一家没去过的小店', hint: '不查评分，只看哪家灯光让你想走进去。' },
-    { title: '互相拍十张照片', hint: '不用摆拍，拍对方认真做事的瞬间。' },
-    { title: '找一个安静的地方看日落', hint: '提前十分钟到，带一点喜欢的零食。' },
-    { title: '去超市买今晚的食材', hint: '一人挑一样，再一起决定怎么做。' },
-    { title: '坐一趟没有坐过的公交', hint: '在喜欢的那一站下车。' }
-  ];
-  let currentDateIdea = null;
-  let savedDateIdeas = store.getJSON('ours-date-ideas-v1', []);
-  if (!Array.isArray(savedDateIdeas)) savedDateIdeas = [];
-
-  function drawDateIdea() {
-    const pool = dateIdeas.filter((idea) => idea.title !== currentDateIdea?.title);
-    currentDateIdea = pool[Math.floor(Math.random() * pool.length)];
-    $('#dateIdeaText').textContent = `“${currentDateIdea.title}”`;
-    $('#dateIdeaHint').textContent = currentDateIdea.hint;
-    $('#saveDateIdea').disabled = false;
-    $('#addDateIdeaWish').disabled = false;
-    if ($('#planDateIdea')) $('#planDateIdea').disabled = false;
-    sparkle(window.innerWidth / 2, window.innerHeight / 2);
-  }
-  function bindDateIdea() {
-    $('#drawDateIdea').addEventListener('click', drawDateIdea);
-    $('#saveDateIdea').addEventListener('click', () => {
-      if (!currentDateIdea) return;
-      if (!savedDateIdeas.some((idea) => idea.title === currentDateIdea.title)) {
-        savedDateIdeas.push({ ...currentDateIdea, savedAt: todayISO() });
-        store.setJSON('ours-date-ideas-v1', savedDateIdeas);
-      }
-      toast('约会灵感已经收藏。');
-    });
-    $('#addDateIdeaWish').addEventListener('click', () => {
-      if (!currentDateIdea) return;
-      addWish(currentDateIdea.title, currentDateIdea.hint);
-    });
-  }
-  const defaultQuestions = [
-    { id: 'q1', question: '我们第一次约会，更像哪一种？', options: ['认真吃饭聊天', '紧张得没吃多少', '散步走了很久'] },
-    { id: 'q2', question: '她心情不好时，最需要什么？', options: ['安静陪着', '带她去吃好吃的', '听她慢慢说完'] },
-    { id: 'q3', question: '下次旅行更想去哪里？', options: ['海边', '山里', '陌生城市'] },    { id: 'q4', question: '我们最适合的约会时间是？', options: ['清晨', '下午', '夜里'] },
-    { id: 'q5', question: '她最喜欢哪一类礼物？', options: ['实用的小东西', '认真挑很久的礼物', '一起去做一件事'] },
-    { id: 'q6', question: '如果有普通的一天，我们最可能？', options: ['一起做饭', '窝在沙发看剧', '出门随便走走'] }
-  ];
-  let customQuestions = store.getJSON('ours-questions-v1', []);
-  if (!Array.isArray(customQuestions)) customQuestions = [];
-  const quizState = { mode: 'game', questions: [], index: 0, player: 0, answers: [[], []], selected: null };
-  let lastQuizResult = store.getJSON('ours-quiz-results-v1', null);
-
-  function allQuestions() {
-    return [...defaultQuestions, ...customQuestions].filter((question) => question && question.question && Array.isArray(question.options) && question.options.length > 1);
-  }
-
-  function updateQuizSummary() {
-    if (lastQuizResult) {
-      $('#quizSummary').innerHTML = `<span>${lastQuizResult.score}% 默契</span><small>${lastQuizResult.date} · ${lastQuizResult.matched} / ${lastQuizResult.total} 题答案相同</small>`;
-    } else {
-      $('#quizSummary').innerHTML = `<span>还没有玩过</span><small>共 ${allQuestions().length} 道问题</small>`;
-    }
-  }
-  function openQuiz(mode = 'game') {
-    quizState.mode = mode;
-    renderQuiz();
-    openDialog($('#quizLayer'), $('.quiz-dialog'));
-  }
-
-  function startQuiz() {
-    quizState.questions = allQuestions();
-    quizState.index = 0;
-    quizState.player = 0;
-    quizState.answers = [[], []];
-    quizState.selected = null;
-    openQuiz('game');
-  }
-  function renderQuiz() {
-    if (quizState.mode === 'manage') renderQuizManager();
-    else renderQuizGame();
-  }
-
-  function renderQuizGame() {
-    const body = $('#quizBody');
-    if (!quizState.questions.length) {
-      body.innerHTML = '<p>还没有可以玩的问题。</p><button class="quiz-restart" data-quiz-manage="true">去添加问题</button>';
-      return;
-    }
-    if (quizState.index >= quizState.questions.length) {
-      const matched = quizState.answers[0].filter((answer, index) => answer === quizState.answers[1][index]).length;
-      const total = quizState.questions.length;
-      const score = Math.round(matched / total * 100);
-      lastQuizResult = { score, matched, total, date: todayISO() };
-      store.setJSON('ours-quiz-results-v1', lastQuizResult);
-      updateQuizSummary();
-      body.innerHTML = `<div class="quiz-result"><div class="quiz-result-score">${score}<span>%</span></div><h3>${score >= 80 ? '你们已经很懂彼此了。' : score >= 50 ? '有些答案不一样，也很可爱。' : '原来还有这么多可以慢慢了解。'}</h3><p>${total} 道题里有 ${matched} 道答案相同。答案不同不代表不够喜欢，只是又发现了一个可以聊很久的话题。</p><button class="quiz-restart" data-quiz-restart="true">再玩一次</button></div>`;
-      sparkle(window.innerWidth / 2, window.innerHeight / 2);
-      return;
-    }    const question = quizState.questions[quizState.index];
-    const playerLabel = quizState.player === 0 ? '先由你回答' : '现在换她回答，先别偷看';
-    body.innerHTML = `
-      <div class="quiz-progress">QUESTION ${quizState.index + 1} / ${quizState.questions.length}</div>
-      <p class="quiz-player-name">${playerLabel}</p>
-      <h3 class="quiz-question">${escapeHTML(question.question)}</h3>
-      <div class="quiz-options">${question.options.map((option, index) => `<button type="button" data-quiz-option="${index}">${escapeHTML(option)}</button>`).join('')}</div>`;
-  }
-
-  function chooseQuizAnswer(index) {
-    quizState.answers[quizState.player][quizState.index] = index;
-    if (quizState.player === 0) {
-      quizState.player = 1;
-      renderQuizGame();
-      return;
-    }
-    quizState.player = 0;
-    quizState.index += 1;
-    renderQuizGame();
-  }
-  function renderQuizManager() {
-    const list = customQuestions.map((question) => `<div class="quiz-manage-item"><span>${escapeHTML(question.question)}</span><button type="button" data-delete-question="${escapeHTML(question.id)}" aria-label="删除问题">×</button></div>`).join('');
-    $('#quizBody').innerHTML = `
-      <p>默认问题会一直保留。下面是你自己添加的问题。</p>
-      <div class="quiz-manage-list">${list || '<p>还没有自定义问题。</p>'}</div>
-      <form class="quiz-manage-form" id="quizQuestionForm"><input id="customQuestion" maxlength="60" placeholder="写一个关于我们的问题" required /><input id="customOptionA" maxlength="30" placeholder="选项 A" required /><input id="customOptionB" maxlength="30" placeholder="选项 B" required /><button type="submit" aria-label="添加问题">＋</button></form>
-      <button class="quiz-restart" data-quiz-start="true">开始问答</button>`;
-  }
-  function bindQuiz() {
-    $('#startQuiz').addEventListener('click', startQuiz);
-    $('#manageQuestions').addEventListener('click', () => openQuiz('manage'));
-    $('#closeQuiz').addEventListener('click', () => closeDialog($('#quizLayer'), $('.quiz-dialog')));
-    $('#quizBackdrop').addEventListener('click', () => closeDialog($('#quizLayer'), $('.quiz-dialog')));
-    $('#quizBody').addEventListener('click', (event) => {
-      const option = event.target.closest('[data-quiz-option]');
-      if (option) { chooseQuizAnswer(Number(option.dataset.quizOption)); return; }
-      if (event.target.closest('[data-quiz-restart]')) { startQuiz(); return; }
-      if (event.target.closest('[data-quiz-start]')) { startQuiz(); return; }
-      if (event.target.closest('[data-quiz-manage]')) { openQuiz('manage'); return; }
-      const remove = event.target.closest('[data-delete-question]');
-      if (remove) {
-        customQuestions = customQuestions.filter((question) => question.id !== remove.dataset.deleteQuestion);
-        store.setJSON('ours-questions-v1', customQuestions);
-        renderQuizManager();
-      }
-    });    $('#quizBody').addEventListener('submit', (event) => {
-      if (event.target.id !== 'quizQuestionForm') return;
-      event.preventDefault();
-      const question = $('#customQuestion').value.trim();
-      const optionA = $('#customOptionA').value.trim();
-      const optionB = $('#customOptionB').value.trim();
-      if (!question || !optionA || !optionB) return;
-      customQuestions.push({ id: uid('question'), question, options: [optionA, optionB] });
-      store.setJSON('ours-questions-v1', customQuestions);
-      renderQuizManager();
-      updateQuizSummary();
-    });
-    updateQuizSummary();
-  }
   function bindBackup() {
     $('#openDataMenu')?.addEventListener('click', () => $('.backup-actions')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' }));
     $('#exportData').addEventListener('click', async () => {
@@ -1469,14 +1313,14 @@
     });
   }
   function bindActiveNavigation() {
-    const sectionMap = { home: 'home', memories: 'memories', menu: 'menu', wishes: 'wishes', play: 'play', 'play-more': 'play', vault: 'play' };
+    const sectionMap = { home: 'home', memories: 'memories', relationshipLog: 'memories', menu: 'menu', wishes: 'wishes', vault: 'vault' };
     const setActive = (section) => $$('.mobile-dock a').forEach((link) => link.classList.toggle('is-active', link.dataset.section === section));
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) setActive(sectionMap[entry.target.id] || entry.target.id);
       });
     }, { rootMargin: '-42% 0px -48% 0px', threshold: 0 });
-    ['home', 'memories', 'menu', 'wishes', 'play', 'play-more', 'vault'].forEach((id) => {
+    ['home', 'memories', 'relationshipLog', 'menu', 'wishes', 'vault'].forEach((id) => {
       const section = document.getElementById(id);
       if (section) observer.observe(section);
     });
@@ -1505,7 +1349,6 @@
       if (!$('#memoryEditorLayer').hidden) closeMemoryEditor();
       else if (!$('#shoppingLayer').hidden) closeDialog($('#shoppingLayer'), $('#shoppingDrawer'));
       else if (!$('#meetingLayer').hidden) closeDialog($('#meetingLayer'), $('.mini-dialog'));
-      else if (!$('#quizLayer').hidden) closeDialog($('#quizLayer'), $('.quiz-dialog'));
     });
   }
   function initFeatures() {
@@ -1520,8 +1363,6 @@
     bindShopping();
     renderCookingDashboard();
     decorateDishCards();
-    bindDateIdea();
-    bindQuiz();
     bindBackup();
     bindActiveNavigation();
     bindFeatureKeyboard();

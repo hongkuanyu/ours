@@ -20,10 +20,10 @@
     'ours-supper-cart-v2', 'ours-supper-last-order-v2', 'ours-custom-dishes-v1',
     'ours-supper-wishes-v2', 'ours-supper-heart-v2', 'ours-memories-v1',
     'ours-cooking-v1', 'ours-shopping-v1', 'ours-next-meeting-v1',
-    'ours-daily-notes-v1', 'ours-date-ideas-v1', 'ours-questions-v1',
-    'ours-quiz-results-v1', 'ours-profile-v1', 'ours-events-v1',
+    'ours-daily-notes-v1', 'ours-profile-v1', 'ours-events-v1',
     'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-todos-v1',
-    'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1'
+    'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1',
+    'ours-relationship-log-v1'
   ];
   const recordLabels = {
     'ours-supper-wishes-v2': '共同愿望',
@@ -43,8 +43,10 @@
 
   let session = store?.getJSON(sessionKey, null) || null;
   let syncMeta = store?.getJSON(syncMetaKey, {}) || {};
-  let queue = store?.getJSON(queueKey, []) || [];
-  let conflicts = store?.getJSON(conflictsKey, {}) || {};
+  let queue = (store?.getJSON(queueKey, []) || []).filter((item) => localRecordKeys.includes(item.key));
+  let conflicts = Object.fromEntries(Object.entries(store?.getJSON(conflictsKey, {}) || {}).filter(([key]) => localRecordKeys.includes(key)));
+  saveLocal(queueKey, queue);
+  saveLocal(conflictsKey, conflicts);
   let settings = store?.getJSON(settingsKey, { autoSync: true, syncEnabled: false }) || { autoSync: true, syncEnabled: false };
   if (typeof settings.syncEnabled !== 'boolean') settings.syncEnabled = false;
   if (typeof settings.notificationBaselineReady !== 'boolean') settings.notificationBaselineReady = Boolean(syncMeta.lastSyncAt);

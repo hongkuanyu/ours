@@ -3,7 +3,7 @@
   const DB_VERSION = 1;
   const PHOTO_STORE = 'photos';
   const SCHEMA_KEY = 'ours-schema-version';
-  const SCHEMA_VERSION = 5;
+  const SCHEMA_VERSION = 6;
   const MANAGED_KEYS = [
     'ours-supper-cart-v2', 'ours-supper-last-order-v2', 'ours-custom-dishes-v1',
     'ours-supper-wishes-v2', 'ours-supper-heart-v2', 'ours-memories-v1',
@@ -11,14 +11,16 @@
     'ours-daily-notes-v1', 'ours-date-ideas-v1', 'ours-questions-v1',
     'ours-quiz-results-v1', 'ours-profile-v1', 'ours-events-v1',
     'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1',
-    'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1'
+    'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1',
+    'ours-relationship-log-v1'
   ];
+  // Legacy game keys remain importable/exportable so older backups do not break.
   const ARRAY_KEYS = new Set([
     'ours-custom-dishes-v1', 'ours-supper-wishes-v2', 'ours-memories-v1',
     'ours-shopping-v1', 'ours-daily-notes-v1', 'ours-date-ideas-v1', 'ours-questions-v1', 'ours-events-v1',
-    'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1'
+    'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1', 'ours-relationship-log-v1'
   ]);
-  const EMPTY_ARRAY_ON_EXPORT = new Set(['ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1']);
+  const EMPTY_ARRAY_ON_EXPORT = new Set(['ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1', 'ours-relationship-log-v1']);
   const OBJECT_KEYS = new Set([
     'ours-supper-cart-v2', 'ours-supper-last-order-v2', 'ours-cooking-v1', 'ours-profile-v1',
     'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1'
@@ -189,7 +191,7 @@
 
   function validatePayload(payload) {
     if (!isPlainObject(payload) || payload.app !== 'OURS') throw new Error('这不是有效的 OURS 备份文件。');
-    if (![1, 2, 3, 4, SCHEMA_VERSION].includes(Number(payload.schemaVersion))) throw new Error('备份版本不受支持。');
+    if (![1, 2, 3, 4, 5, SCHEMA_VERSION].includes(Number(payload.schemaVersion))) throw new Error('备份版本不受支持。');
     if (!isPlainObject(payload.records) || !isPlainObject(payload.photos)) throw new Error('备份结构不完整。');
     let size = 0;
     try { size = JSON.stringify(payload).length; } catch { throw new Error('备份文件无法读取。'); }

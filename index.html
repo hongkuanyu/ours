@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="app-shell.css" />
   <link rel="stylesheet" href="liquid-dock.css" />
   <link rel="stylesheet" href="together-plus.css" />
+  <link rel="stylesheet" href="relationship-log.css" />
   <link rel="stylesheet" href="cloud-sync.css" />
   <link rel="stylesheet" href="notification-center.css" />
   <script src="config.js" defer></script>
@@ -34,6 +35,7 @@
   <script src="life-tools.js" defer></script>
   <script src="liquid-dock.js" defer></script>
   <script src="app-shell.js" defer></script>
+  <script src="relationship-log.js" defer></script>
   <script src="together-plus.js" defer></script>
   <script src="cloud-sync.js" defer></script>
   <script src="notification-center.js" defer></script>
@@ -51,13 +53,12 @@
       <span>OURS</span><small>A LITTLE WORLD FOR TWO</small><span class="brand-section" id="brandSection" aria-hidden="true">首页</span>
     </a>
     <nav class="desktop-nav" aria-label="主导航">
-      <a href="#home">首页</a>
-      <a href="#schedule">日程</a>
-      <a href="#memories">回忆</a>
-      <a href="#menu">私厨</a>
-      <a href="#wishes">心愿</a>
-      <a href="#play">一起玩</a>
-      <a href="#vault">秘密</a>
+      <a href="#home">今天</a>
+      <a href="#schedule">约会</a>
+      <a href="#memories">点滴</a>
+      <a href="#menu">点菜</a>
+      <a href="#wishes">愿望</a>
+      <a href="#vault">我们</a>
     </nav>
     <div class="header-actions">
       <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="false">SOUND <i></i></button>
@@ -69,13 +70,12 @@
   </header>  <div class="mobile-menu" id="mobileMenu" aria-hidden="true">
     <p>OUR LITTLE WORLD / 宝宝 × 宝宝</p>
     <nav aria-label="移动端主导航">
-      <a href="#home"><span>01</span>首页</a>
-      <a href="#schedule"><span>02</span>我们的日程</a>
-      <a href="#memories"><span>03</span>我们的回忆</a>
-      <a href="#menu"><span>04</span>今晚私厨</a>
+      <a href="#home"><span>01</span>今天</a>
+      <a href="#schedule"><span>02</span>约会</a>
+      <a href="#memories"><span>03</span>点滴</a>
+      <a href="#menu"><span>04</span>点菜</a>
       <a href="#wishes"><span>05</span>共同愿望</a>
-      <a href="#play"><span>06</span>一起玩</a>
-      <a href="#vault"><span>07</span>我们的秘密</a>
+      <a href="#vault"><span>06</span>我们</a>
     </nav>
     <button class="mobile-settings" id="openSearchMobile" type="button">搜索全部回忆、菜谱与计划 ⌕</button>
     <button class="mobile-settings" id="openProfileMobile" type="button">设置我们的小档案 ↗</button>
@@ -95,7 +95,7 @@
           </h1>
           <p class="hero-note" data-reveal>从第一次心动，到每一个平凡的今天。<br />这里不追赶生活，只把我们的生活好好留下来。</p>
           <div class="hero-actions" data-reveal>
-            <a class="magnetic primary-button" href="#memories">看看我们的回忆 <span>↘</span></a>
+            <a class="magnetic primary-button" href="#memories">看看我们的点滴 <span>↘</span></a>
             <a class="text-button" href="#menu">今晚想吃什么？ <span>✦</span></a>
           </div>
           <div class="mobile-hero-dates" data-reveal aria-label="我们的重要日期">
@@ -169,8 +169,9 @@
         <div class="quick-add-row" aria-label="快速添加">
           <button type="button" data-quick-add="memory"><span>＋</span>回忆</button>
           <button type="button" data-quick-add="event"><span>＋</span>约会</button>
+          <button type="button" data-quick-add="relationship"><span>＋</span>记录</button>
           <button type="button" data-quick-add="wish"><span>＋</span>愿望</button>
-          <button type="button" data-quick-add="recipe"><span>＋</span>菜谱</button>
+          <button type="button" data-quick-add="recipe"><span>＋</span>点菜</button>
           <button type="button" data-quick-add="note"><span>＋</span>心里话</button>
         </div>
         <div class="today-week-grid" id="todayWeekGrid"></div>
@@ -179,7 +180,7 @@
       <div class="recent-heading"><div><span>OUR RECENT DAYS</span><small>只显示真实保存的记录</small></div><button id="openYearReview" type="button">年度回顾 ↗</button></div>
       <div class="recent-grid">
         <button class="recent-item" id="recentMemory" type="button"><span>最近的回忆</span><strong>还没有回忆</strong><small>去相册添加第一张照片</small></button>
-        <button class="recent-item" id="recentCooking" type="button"><span>最近做过的菜</span><strong>还没有做菜记录</strong><small>从私厨开始第一道菜</small></button>
+        <button class="recent-item" id="recentCooking" type="button"><span>最近做过的菜</span><strong>还没有做菜记录</strong><small>从点菜开始第一道菜</small></button>
         <button class="recent-item" id="recentWish" type="button"><span>最近完成的愿望</span><strong>还没有完成记录</strong><small>每完成一件事都值得留下</small></button>
       </div>
     </section>
@@ -331,53 +332,30 @@
         </div>
       </div>
     </section>
-    <section class="section game-section" id="play">
-      <div class="section-index reveal"><span>04</span><i></i><small>A GAME FOR TWO</small></div>
-      <div class="game-layout">
-        <div class="game-copy">
-          <p class="kicker reveal">餐桌游戏</p>
-          <h2 class="display-title reveal">把散落的菜，<br /><em>重新配成一对。</em></h2>
-          <p class="section-aside reveal">六组菜谱记忆藏在卡片背面。每一对，都是我们吃过的一顿饭。</p>
-          <div class="game-meta reveal">
-            <span id="gameMoves">0 步</span><span id="gamePairs">0 / 6 对</span>
-            <button id="restartGame" type="button">重新开局 ↻</button>
-          </div>
+    <section class="section relationship-log-section" id="relationshipLog" aria-labelledby="relationshipLogTitle">
+      <div class="relationship-log-rule" aria-hidden="true"><span>开心与不开心</span><i></i><small>不只收藏开心</small></div>
+      <div class="relationship-log-heading reveal">
+        <div>
+          <p class="kicker">我们的关系日志</p>
+          <h2 class="display-title" id="relationshipLogTitle">开心要记住，<br /><em>难过的也要一起放下。</em></h2>
         </div>
-        <div class="game-board reveal">
-          <div class="game-grid" id="gameGrid" aria-label="回忆翻牌游戏"></div>
-          <p class="game-result" id="gameResult" role="status" aria-live="polite"></p>
+        <div class="relationship-log-intro">
+          <p>记录日常、约会、特别事件，也记录吵架之后怎么重新走近。这里不评分，只留下真实的我们。</p>
+          <button class="primary-button" id="openRelationshipEntry" type="button">记录一件事 <span>↗</span></button>
         </div>
       </div>
-    </section>
-    <section class="section play-more-section" id="play-more">
-      <div class="section-index reveal"><span>04.5</span><i></i><small>THINGS TO DO JUST FOR FUN</small></div>
-      <div class="play-more-grid">
-        <article class="date-box reveal">
-          <p class="kicker">约会盲盒</p>
-          <h2>今天，<br /><em>去哪里约会？</em></h2>
-          <p>不办抽奖，也不制造期待。只是在我们都没主意的时候，给今晚一个小小的开始。</p>
-          <button class="primary-button" id="drawDateIdea" type="button">打开一个约会灵感 <span>✦</span></button>
-          <div class="date-idea-result" id="dateIdeaResult">
-            <span>DATE IDEA</span>
-            <strong id="dateIdeaText">先按下按钮，看看今晚适合做什么。</strong>
-            <small id="dateIdeaHint">卡片会从我们的生活灵感里随机出现。</small>
-          </div>
-          <div class="date-idea-actions">
-            <button id="saveDateIdea" type="button" disabled>收藏灵感</button>
-            <button id="addDateIdeaWish" type="button" disabled>加入共同愿望</button>
-            <button id="planDateIdea" type="button" disabled>安排进日程</button>
-          </div>
-        </article>
-
-        <article class="quiz-card reveal">
-          <p class="kicker">情侣默契问答</p>
-          <h2>我们真的<br /><em>了解彼此吗？</em></h2>
-          <p>两个人轮流回答同一组问题，答案都选完再揭晓。不是考试，只是重新认识一次。</p>
-          <div class="quiz-summary" id="quizSummary"><span>还没有玩过</span><small>共 6 道默认问题</small></div>
-          <button class="primary-button" id="startQuiz" type="button">开始默契问答 <span>↗</span></button>
-          <button class="quiz-manage-button" id="manageQuestions" type="button">管理我们自己的问题</button>
-        </article>
+      <div class="relationship-log-toolbar reveal">
+        <div class="relationship-log-filters" id="relationshipLogFilters" role="group" aria-label="筛选关系记录">
+          <button type="button" data-relationship-filter="all" aria-pressed="true">全部</button>
+          <button type="button" data-relationship-filter="daily" aria-pressed="false">日常</button>
+          <button type="button" data-relationship-filter="date" aria-pressed="false">约会</button>
+          <button type="button" data-relationship-filter="fight" aria-pressed="false">吵架</button>
+          <button type="button" data-relationship-filter="repair" aria-pressed="false">和好</button>
+          <button type="button" data-relationship-filter="special" aria-pressed="false">特别</button>
+        </div>
+        <span id="relationshipLogCount">0 条记录</span>
       </div>
+      <div class="relationship-log-timeline" id="relationshipTimeline" aria-live="polite"></div>
     </section>
     <section class="section vault-section" id="vault">
       <div class="section-index reveal"><span>05</span><i></i><small>CLOSED AFTER MIDNIGHT</small></div>
@@ -627,15 +605,6 @@
       <form id="meetingForm"><label class="field">见面日期<input id="meetingDate" type="date" required /></label><button class="primary-button" type="submit">保存日期 <span>↗</span></button><button class="text-button" id="clearMeeting" type="button">暂时不设置</button></form>
     </section>
   </div>
-  <div class="modal-layer quiz-layer" id="quizLayer" hidden>
-    <button class="modal-backdrop" id="quizBackdrop" type="button" aria-label="关闭默契问答"></button>
-    <section class="quiz-dialog" role="dialog" aria-modal="true" aria-labelledby="quizTitle">
-      <button class="close-button" id="closeQuiz" type="button" aria-label="关闭默契问答">×</button>
-      <p class="kicker">HOW WELL DO WE KNOW EACH OTHER</p>
-      <h2 id="quizTitle">情侣默契问答</h2>
-      <div class="quiz-body" id="quizBody"></div>
-    </section>
-  </div>
   <div class="modal-layer cooking-mode-layer" id="cookingModeLayer" hidden>
     <button class="modal-backdrop" id="cookingModeBackdrop" type="button" aria-label="关闭做菜模式"></button>
     <section class="cooking-mode-dialog" role="dialog" aria-modal="true" aria-labelledby="cookingModeTitle">
@@ -722,7 +691,7 @@
       <div class="search-controls">
         <input id="globalSearchInput" type="search" maxlength="80" autocomplete="off" placeholder="搜索回忆、菜谱、愿望、日程、心里话…" />
         <div class="search-filter-row">
-          <label class="field">类型<select id="searchTypeFilter"><option value="all">全部</option><option value="memory">回忆</option><option value="dish">菜谱</option><option value="wish">愿望</option><option value="event">日程</option><option value="note">心里话</option><option value="cooking">做菜记录</option>
+          <label class="field">类型<select id="searchTypeFilter"><option value="all">全部</option><option value="memory">回忆</option><option value="relationship">关系日志</option><option value="dish">菜谱</option><option value="wish">愿望</option><option value="event">约会</option><option value="note">心里话</option><option value="cooking">做菜记录</option>
               <option value="todo">待办</option><option value="gift">礼物</option><option value="preference">喜好</option></select></label>
           <label class="field">从<input id="searchDateFrom" type="date" /></label>
           <label class="field">到<input id="searchDateTo" type="date" /></label>
@@ -766,11 +735,11 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <nav class="mobile-dock" aria-label="底部导航">
-    <a href="#home" data-section="home"><span>⌂</span>首页</a>
-    <a href="#memories" data-section="memories"><span>◐</span>回忆</a>
-    <a href="#menu" data-section="menu"><span>⌘</span>私厨</a>
-    <a href="#wishes" data-section="wishes"><span>✦</span>心愿</a>
-    <a href="#play" data-section="play"><span>◇</span>一起玩</a>
+    <a href="#home" data-section="home"><span>⌂</span>今天</a>
+    <a href="#memories" data-section="memories"><span>◐</span>点滴</a>
+    <a href="#menu" data-section="menu"><span>⌘</span>点菜</a>
+    <a href="#wishes" data-section="wishes"><span>✦</span>愿望</a>
+    <a href="#vault" data-section="vault"><span>♡</span>我们</a>
     <button class="dock-more" id="dockMore" type="button" aria-label="打开更多页面"><span>•••</span>更多</button>
   </nav>
 </body>

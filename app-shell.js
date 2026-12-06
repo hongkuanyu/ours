@@ -14,28 +14,28 @@
       subtitle: '把今天过好，也把明天放进期待里。',
     },
     plans: {
-      label: '计划',
-      eyebrow: 'Plans for us',
-      title: '计划',
-      subtitle: '日程、愿望和提醒，都放在同一个未来里。',
+      label: '约会',
+      eyebrow: 'Dates for us',
+      title: '约会',
+      subtitle: '下一次见面、准备事项和共同期待，都认真安排。',
     },
     memories: {
-      label: '回忆',
-      eyebrow: 'Our memories',
-      title: '回忆',
-      subtitle: '照片、日记和那些值得再想起的普通日子。',
+      label: '点滴',
+      eyebrow: 'Our real days',
+      title: '点滴',
+      subtitle: '日常、特别事件、吵架与和好，都是我们一起走过的证据。',
     },
     life: {
-      label: '生活',
-      eyebrow: 'A life we share',
-      title: '生活',
-      subtitle: '今天吃什么，周末去哪里，想一起过的生活。',
+      label: '点菜',
+      eyebrow: 'What we eat',
+      title: '点菜',
+      subtitle: '想吃什么、今晚点什么、一起做哪道菜，都在这里。',
     },
     us: {
       label: '我们',
       eyebrow: 'Just the two of us',
       title: '我们',
-      subtitle: '游戏、留言、秘密，以及只属于两个人的设置。',
+      subtitle: '共同愿望、秘密、小档案、云同步与只属于两个人的设置。',
     },
   };
 
@@ -55,7 +55,8 @@
 
   const QUICK_ACTIONS = [
     { id: 'memory', label: '添加回忆', detail: '照片、地点和那天的心情', icon: ICONS.memories },
-    { id: 'event', label: '新建约会', detail: '把下一次见面写进日历', icon: ICONS.plans },
+    { id: 'event', label: '安排约会', detail: '把下一次见面写进日历', icon: ICONS.plans },
+    { id: 'relationship', label: '记录一件事', detail: '日常、吵架、和好或特别的一天', icon: ICONS.memories },
     { id: 'todo', label: '添加待办', detail: '记下一件想一起完成的小事', icon: ICONS.today },
     { id: 'wish', label: '添加愿望', detail: '想一起完成的一件小事', icon: ICONS.us },
     { id: 'recipe', label: '添加菜谱', detail: '记住想一起做的味道', icon: ICONS.life },
@@ -73,37 +74,42 @@
     menu: ['life', 'menu'],
     cooking: ['life', 'cooking'],
     weeklyMenuCard: ['life', 'weeklyMenuCard'],
-    play: ['us', 'play'],
-    'play-more': ['us', 'appUsQuiz'],
+    dates: ['plans', 'schedule'],
+    timeline: ['memories', 'relationshipLog'],
+    order: ['life', 'menu'],
+    relationship: ['memories', 'relationshipLog'],
+    play: ['memories', 'relationshipLog'],
+    'play-more': ['memories', 'relationshipLog'],
     vault: ['us', 'vault'],
   };
 
   const INTRO_SPECS = {
     plans: {
-      kicker: 'Plans for us',
-      title: '把期待，安排进日历。',
-      copy: '约会、愿望、纪念日和提醒都在一起。计划不是任务表，是下一次好好见面的理由。',
+      kicker: 'Dates for us',
+      title: '下一次见面，认真安排。',
+      copy: '地点、时间、预算和准备事项放在一起。期待不是一句“有空见”，而是一个真的写下来的日子。',
       actions: [
-        { label: '安排约会', action: 'new-event', primary: true },
+        { label: '安排下一次约会', action: 'new-event', primary: true },
         { label: '打开提醒', action: 'reminders' },
         { label: '共同待办', action: 'todos' },
       ],
     },
     memories: {
-      kicker: 'Our memories',
-      title: '普通的日子，也值得被认真收藏。',
-      copy: '照片留下当时的画面，日记留下当时的心情。顺着时间往回走，我们一直都在。',
+      kicker: 'Our real days',
+      title: '好的坏的，都是我们一起走过的。',
+      copy: '记住开心，也记住吵架之后怎么重新理解彼此。关系不是完美记录，而是每一次愿意继续靠近。',
       actions: [
-        { label: '添加回忆', action: 'new-memory', primary: true },
+        { label: '记录一件事', action: 'new-relationship', primary: true },
+        { label: '添加照片回忆', action: 'new-memory' },
         { label: '写今天', action: 'new-note' },
       ],
     },
     life: {
-      kicker: 'A life we share',
-      title: '一餐一饭，都是我们的生活。',
-      copy: '厨房是这里最热闹的一角，但生活不只发生在餐桌上。也把约会灵感和采购安排放在这里。',
+      kicker: 'What we eat',
+      title: '今天想吃什么，就一起点。',
+      copy: '菜谱、点菜、采购和做饭记录不再只是工具，而是我们一起生活的味道。',
       actions: [
-        { label: '查看今晚的桌', action: 'order', primary: true },
+        { label: '开始点菜', action: 'order', primary: true },
         { label: '买菜清单', action: 'shopping' },
         { label: '礼物与喜好', action: 'gifts' },
       ],
@@ -111,12 +117,12 @@
     us: {
       kicker: 'Just the two of us',
       title: '只属于我们两个人的部分。',
-      copy: '玩一局游戏，留一封秘密的信，整理好自己的资料。这里不需要向任何人解释。',
+      copy: '愿望、礼物、秘密的信、小档案，以及双人云同步和通知设置。',
       actions: [
         { label: '编辑小档案', action: 'profile', primary: true },
         { label: '备份我们的世界', action: 'backup' },
-        { label: '检查更新', action: 'check-update' },
         { label: '云端同步', action: 'cloud' },
+        { label: '检查更新', action: 'check-update' },
       ],
     },
   };
@@ -229,9 +235,9 @@
   const routeSections = {
     today: ['#recent', '#home'],
     plans: ['#schedule', '#wishes'],
-    memories: ['#memories', '#daily'],
+    memories: ['#relationshipLog', '#memories', '#daily'],
     life: ['#menu'],
-    us: ['#play', '#vault'],
+    us: ['#vault'],
   };
 
   Object.entries(routeSections).forEach(([route, selectors]) => {
@@ -244,28 +250,6 @@
 
   const ticker = $('.ticker', main);
   ticker?.remove();
-
-  const playMore = $('#play-more', main);
-  if (playMore) {
-    const dateBox = $('.date-box', playMore);
-    const quizCard = $('.quiz-card', playMore);
-    if (dateBox) {
-      const lifeIdeas = document.createElement('section');
-      lifeIdeas.className = 'app-module-section app-date-ideas';
-      lifeIdeas.innerHTML = '<header class="app-module-heading"><div><span>Ideas for us</span><h2>把今晚交给一点即兴。</h2></div><small>收藏灵感、放进愿望，或直接安排进日程。</small></header>';
-      lifeIdeas.append(dateBox);
-      routeViews.life.append(lifeIdeas);
-    }
-    if (quizCard) {
-      const quizModule = document.createElement('section');
-      quizModule.className = 'app-module-section app-quiz-module';
-      quizModule.id = 'appUsQuiz';
-      quizModule.innerHTML = '<header class="app-module-heading"><div><span>Just for fun</span><h2>再认识彼此一点。</h2></div><small>答案没有输赢，只有你们自己的默契。</small></header>';
-      quizModule.append(quizCard);
-      routeViews.us.append(quizModule);
-    }
-    playMore.remove();
-  }
 
   if (footer) {
     if (!footer.id) footer.id = 'appSiteFooter';
@@ -491,6 +475,10 @@
       todos: () => navigate('plans', 'sharedTodos'),
       gifts: () => navigate('life', 'giftShelf'),
       'new-memory': () => triggerExisting('#addMemory'),
+      'new-relationship': () => {
+        navigate('memories', 'relationshipLog');
+        window.setTimeout(() => document.querySelector('#openRelationshipEntry')?.click(), 260);
+      },
       'new-note': () => {
         navigate('memories', 'daily');
         window.setTimeout(() => $('#dailyNoteInput')?.focus({ preventScroll: true }), 240);
@@ -507,8 +495,6 @@
         navigate('us', 'appSiteFooter');
         window.setTimeout(() => $('#exportData')?.click(), 240);
       },
-      quiz: () => triggerExisting('#startQuiz'),
-      'date-idea': () => triggerExisting('#drawDateIdea'),
       'check-update': () => checkForUpdate(),
       cloud: () => navigate('us', 'cloudSync'),
     };
@@ -530,7 +516,7 @@
       window.setTimeout(() => {
         const button = $(`[data-quick-add="${action}"]`);
         if (button) button.click();
-        else triggerAction(action === 'memory' ? 'new-memory' : action === 'event' ? 'new-event' : action === 'todo' ? 'new-todo' : action === 'wish' ? 'new-wish' : action === 'note' ? 'new-note' : 'shopping');
+        else triggerAction(action === 'memory' ? 'new-memory' : action === 'event' ? 'new-event' : action === 'relationship' ? 'new-relationship' : action === 'todo' ? 'new-todo' : action === 'wish' ? 'new-wish' : action === 'note' ? 'new-note' : 'shopping');
       }, 180);
     }
   });

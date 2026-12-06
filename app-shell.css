@@ -302,12 +302,9 @@ html.motion-ready .app-view .hero-stage { opacity: 1 !important; filter: none !i
 .app-module-heading > div > span { display: block; margin-bottom: 8px; color: var(--app-wine); font-size: 10px; letter-spacing: .07em; }
 .app-module-heading h2 { margin: 0; font-family: var(--serif); font-size: clamp(30px,3.5vw,48px); font-weight: 400; letter-spacing: -.05em; line-height: 1; }
 .app-module-heading > small { max-width: 320px; color: var(--app-muted); font-size: 11px; line-height: 1.6; text-align: right; }
-.app-date-ideas .date-box { padding: clamp(24px,3vw,42px); border-radius: 28px; background: radial-gradient(circle at 88% 6%, rgba(231,185,187,.26), transparent 30%), rgba(255,253,249,.72); }
-.app-date-ideas .date-box h2 { max-width: 760px; font-size: clamp(38px,4.5vw,64px); }
+
 .app-view--life #cooking { margin-top: 32px; }
-.app-view--us #play { background: radial-gradient(circle at 88% 5%, rgba(114,47,66,.13), transparent 32%), rgba(255,253,249,.68); }
-.app-view--us #play .game-layout { gap: clamp(28px,4vw,62px); }
-.app-view--us #play .game-board { border-radius: 28px; }
+
 .app-view--us #vault {
   border-color: rgba(244,235,226,.12);
   border-radius: var(--app-radius-xl);
@@ -317,8 +314,7 @@ html.motion-ready .app-view .hero-stage { opacity: 1 !important; filter: none !i
 }
 .app-view--us #vault .vault-layout { position: relative; z-index: 1; }
 .app-view--us #vault::before { right: 0; left: 0; width: 100%; border-radius: inherit; }
-.app-quiz-module .quiz-card { max-width: none; padding: clamp(24px,3vw,40px); border-radius: 28px; background: rgba(255,253,249,.68); }
-.app-quiz-module .quiz-card h2 { font-size: clamp(36px,4.2vw,58px); }
+
 .app-site-footer {
   display: grid;
   gap: 18px;
@@ -402,7 +398,7 @@ body.app-shell-ready { --app-rail: 0px; --app-topbar: 72px; }
   .app-view--today .quick-add-row { width: 100%; overflow: visible; flex-wrap: wrap; }
   .app-view--plans .schedule-heading { gap: 18px; }
   .app-view--plans .schedule-heading .display-title { font-size: 31px; }
-  .app-view--plans .ritual-grid, .app-view--memories .memory-heading, .app-view--memories .life-grid, .app-view--us #play .game-layout { grid-template-columns: 1fr; }
+  .app-view--plans .ritual-grid, .app-view--memories .memory-heading, .app-view--memories .life-grid{ grid-template-columns: 1fr; }
   .app-view--memories .memory-toolbar { align-items: flex-start; flex-direction: column; }
   .app-view--life #menu { border-radius: 34px; }
   .app-view--life #menu .menu-heading { display: block; }
@@ -412,7 +408,7 @@ body.app-shell-ready { --app-rail: 0px; --app-topbar: 72px; }
   .app-view--life #menu .menu-filters::-webkit-scrollbar { display: none; }
   .app-module-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
   .app-module-heading > small { max-width: none; text-align: left; }
-  .app-date-ideas .date-box { padding: 24px 20px; }
+
   .app-site-footer { padding: 22px; }
 }@media (max-width: 600px) {
   .app-page-title { font-size: 22px; }
@@ -436,7 +432,7 @@ body.app-shell-ready { --app-rail: 0px; --app-topbar: 72px; }
   .app-view--life #menu .display-title { font-size: clamp(38px,11vw,52px); }
   .app-view--life #menu .menu-tools { display: grid; grid-template-columns: 1fr; }
   .app-view--life #menu .menu-tools button { width: 100%; justify-content: center; }
-  .app-date-ideas .date-box h2 { font-size: clamp(34px,10vw,44px); }
+
   .app-quick-layer { padding: 8px; }
   .app-quick-sheet { width: 100%; max-height: 86dvh; border-radius: 30px; }
   .app-update-toast { right: 12px; bottom: calc(94px + env(safe-area-inset-bottom)); }

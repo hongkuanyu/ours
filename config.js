@@ -16,13 +16,6 @@ window.OURS_CONFIG = {
     { id: 'trip', title: '来一次说走就走的旅行' },
     { id: 'cook', title: '一起认真做一顿饭' },
     { id: 'sunset', title: '找一个地方安静地看日落' },
-  ],  gamePairs: [
-    { symbol: '星', note: '一起看过的那片夜空。' },
-    { symbol: '海', note: '还没有见到，但已经在期待的海。' },
-    { symbol: '月', note: '那些不愿意挂电话的晚上。' },
-    { symbol: '信', note: '写给未来的我们。' },
-    { symbol: '花', note: '路边不起眼却很温柔的小花。' },
-    { symbol: '家', note: '一起把普通房间变成家的那天。' },
   ],
   menu: [
     {

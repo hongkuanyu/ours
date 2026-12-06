@@ -932,86 +932,6 @@
       burstConfetti(event.clientX, event.clientY);
     });
   }
-  const GAME_SYMBOLS = config.gamePairs.map((pair) => pair.symbol);
-  let gameDeck = [];
-  let gameFlipped = [];
-  let gameMatched = 0;
-  let gameMoves = 0;
-  let gameLocked = false;
-
-  function shuffle(items) {
-    const result = [...items];
-    for (let index = result.length - 1; index > 0; index -= 1) {
-      const swapIndex = Math.floor(Math.random() * (index + 1));
-      [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
-    }
-    return result;
-  }
-
-  function createGame() {
-    gameDeck = shuffle([...GAME_SYMBOLS, ...GAME_SYMBOLS]);
-    gameFlipped = [];
-    gameMatched = 0;
-    gameMoves = 0;
-    gameLocked = false;
-  }
-
-  function renderGame() {
-    $('#gameMoves').textContent = `${gameMoves} 步`;
-    $('#gamePairs').textContent = `${gameMatched / 2} / ${GAME_SYMBOLS.length} 对`;
-    $('#gameResult').textContent = gameMatched === gameDeck.length && gameDeck.length ? '找到了。散落的回忆，最后还是坐回同一张桌。' : '';
-    $('#gameGrid').innerHTML = gameDeck.map((symbol, index) => `
-      <button class="game-card" type="button" data-index="${index}" data-symbol="${escapeHTML(symbol)}" aria-label="第 ${index + 1} 张菜谱卡" aria-pressed="false">
-        <span class="game-card-inner"><span class="game-card-face game-card-back">✦</span><span class="game-card-face game-card-front">${escapeHTML(symbol)}</span></span>
-      </button>
-    `).join('');
-  }
-  function bindGame() {
-    const grid = $('#gameGrid');
-    grid.addEventListener('click', (event) => {
-      const card = event.target.closest('.game-card');
-      if (!card || gameLocked || card.disabled || card.classList.contains('is-flipped')) return;
-      card.classList.add('is-flipped');
-      card.setAttribute('aria-pressed', 'true');
-      gameFlipped.push(card);
-      if (gameFlipped.length < 2) return;
-
-      gameMoves += 1;
-      const [first, second] = gameFlipped;
-      $('#gameMoves').textContent = `${gameMoves} 步`;
-
-      if (first.dataset.symbol === second.dataset.symbol) {
-        first.classList.add('is-matched');
-        second.classList.add('is-matched');
-        first.disabled = true;
-        second.disabled = true;
-        gameMatched += 2;
-        gameFlipped = [];
-        $('#gamePairs').textContent = `${gameMatched / 2} / ${GAME_SYMBOLS.length} 对`;
-        if (gameMatched === gameDeck.length) {
-          $('#gameResult').textContent = '找到了。散落的回忆，最后还是坐回同一张桌。';
-          burstConfetti(window.innerWidth / 2, window.innerHeight / 2);
-          showToast('全部配对成功。今晚的回忆都到齐了。');
-        }
-        return;
-      }
-
-      gameLocked = true;
-      window.setTimeout(() => {
-        first.classList.remove('is-flipped');
-        second.classList.remove('is-flipped');
-        first.setAttribute('aria-pressed', 'false');
-        second.setAttribute('aria-pressed', 'false');
-        gameFlipped = [];
-        gameLocked = false;
-      }, reducedMotion ? 40 : 720);
-    });
-
-    $('#restartGame').addEventListener('click', () => {
-      createGame();
-      renderGame();
-    });
-  }
   const fromBase64 = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
 
   async function decryptVault(passphrase) {
@@ -1145,14 +1065,11 @@
     renderWishes();
     renderDishes();
     renderCart();
-    createGame();
-    renderGame();
     bindNavigation();
     bindMenu();
     bindDishEditor();
     bindOrder();
     bindHeart();
-    bindGame();
     bindVault();
     bindInstall();
     bindKeyboard();
