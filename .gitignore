@@ -7,3 +7,5 @@ supabase/functions/**/.env.local
 supabase/functions/**/.env
 
 supabase/.local/
+
+node_modules/

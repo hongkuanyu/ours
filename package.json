@@ -1,0 +1,16 @@
+{
+  "name": "ours-private-space",
+  "private": true,
+  "version": "3.0.0",
+  "scripts": {
+    "build": "node scripts/build-site.mjs",
+    "test:static": "node scripts/verify-static.mjs",
+    "test": "node tests/property/run.mjs && node scripts/verify-static.mjs && npm run build && node scripts/verify-build.mjs",
+    "test:properties": "node tests/property/run.mjs",
+    "test:browser-properties": "npx --yes --package @playwright/cli playwright-cli -s=ours-properties --raw run-code --filename tests/property/browser-properties.js",
+    "dev": "node scripts/serve.mjs 4192"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

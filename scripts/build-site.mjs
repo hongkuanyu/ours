@@ -1,0 +1,96 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { transform } from 'esbuild';
+
+const root = process.cwd();
+const outDir = path.resolve(root, '_site');
+if (!outDir.startsWith(root + path.sep)) throw new Error('Refusing to write outside workspace');
+
+const cssFiles = [
+  'styles.css', 'third-pass.css', 'life-tools.css', 'app-shell.css', 'liquid-dock.css',
+  'together-plus.css', 'relationship-log.css', 'cloud-sync.css', 'notification-center.css',
+];
+const jsFiles = [
+  'config.js', 'cloud-config.js', 'menu-extra.js', 'store.js', 'profile.js', 'app.js',
+  'features.js', 'second-pass.js', 'third-pass.js', 'life-tools.js', 'liquid-dock.js',
+  'app-shell.js', 'relationship-log.js', 'together-plus.js', 'cloud-sync.js', 'notification-center.js',
+];
+
+fs.rmSync(outDir, { recursive: true, force: true });
+fs.mkdirSync(outDir, { recursive: true });
+
+function copyTree(source, target) {
+  fs.mkdirSync(target, { recursive: true });
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const from = path.join(source, entry.name);
+    const to = path.join(target, entry.name);
+    if (entry.isDirectory()) copyTree(from, to);
+    else fs.copyFileSync(from, to);
+  }
+}
+
+const cssSource = cssFiles.map((file) => `/* ${file} */\n${fs.readFileSync(file, 'utf8')}`).join('\n');
+const cssBuilt = await transform(cssSource, {
+  loader: 'css', minify: true, legalComments: 'none', target: 'es2020',
+});
+fs.writeFileSync(path.join(outDir, 'bundle.css'), cssBuilt.code, 'utf8');
+
+const jsSource = jsFiles.map((file) => `/* ${file} */\n${fs.readFileSync(file, 'utf8')}`).join('\n;\n');
+const jsBuilt = await transform(jsSource, {
+  loader: 'js',
+  minifyWhitespace: true,
+  minifySyntax: true,
+  minifyIdentifiers: true,
+  legalComments: 'none',
+  target: 'es2020',
+  charset: 'utf8',
+});
+fs.writeFileSync(path.join(outDir, 'bundle.js'), jsBuilt.code, 'utf8');
+execFileSync(process.execPath, ['--check', path.join(outDir, 'bundle.js')], { stdio: 'pipe' });
+
+let html = fs.readFileSync('index.html', 'utf8');
+const cssPattern = new RegExp(`\\s*<link rel="stylesheet" href="(?:${cssFiles.map((file) => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})"\\s*\\/>`, 'g');
+const scriptPattern = new RegExp(`\\s*<script src="(?:${jsFiles.map((file) => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})" defer><\\/script>`, 'g');
+html = html.replace(cssPattern, '');
+html = html.replace(scriptPattern, '');
+html = html.replace('  <meta name="apple-mobile-web-app-status-bar-style" content="default" />', '  <meta name="apple-mobile-web-app-status-bar-style" content="default" />\n  <link rel="stylesheet" href="bundle.css" />');
+html = html.replace('</head>', '  <script src="bundle.js" defer></script>\n</head>');
+if (html.includes('styles.css') || html.includes('app.js')) throw new Error('Source assets remained in production HTML');
+fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
+
+for (const file of ['manifest.webmanifest', 'robots.txt', '.nojekyll']) {
+  if (fs.existsSync(file)) fs.copyFileSync(file, path.join(outDir, file));
+}
+copyTree(path.resolve(root, 'assets'), path.join(outDir, 'assets'));
+
+const assetFiles = [];
+function collectAssets(dir, prefix = '') {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) collectAssets(path.join(dir, entry.name), rel);
+    else assetFiles.push(`./assets/${rel}`);
+  }
+}
+collectAssets(path.join(root, 'assets'));
+assetFiles.sort();
+const bundleFiles = ['bundle.css', 'bundle.js'];
+const hash = crypto.createHash('sha256');
+for (const file of [...bundleFiles, 'index.html', 'manifest.webmanifest', ...assetFiles.map((f) => f.replace(/^\.\//, ''))]) {
+  hash.update(fs.readFileSync(path.join(outDir, file)));
+}
+const contentHash = hash.digest('hex').slice(0, 10);
+const shell = ['./', './index.html', './bundle.css', './bundle.js', './manifest.webmanifest', ...assetFiles];
+let worker = fs.readFileSync('service-worker.js', 'utf8');
+worker = worker.replace(/const CACHE_NAME = '[^']+';/, `const CACHE_NAME = 'ours-supper-${contentHash}';`);
+worker = worker.replace(/const APP_SHELL = \[[\s\S]*?\];/, `const APP_SHELL = ${JSON.stringify(shell, null, 2)};`);
+fs.writeFileSync(path.join(outDir, 'service-worker.js'), worker, 'utf8');
+
+const report = [];
+for (const file of ['index.html', 'bundle.css', 'bundle.js', 'service-worker.js']) {
+  const body = fs.readFileSync(path.join(outDir, file));
+  report.push({ file, bytes: body.length, gzip: zlib.gzipSync(body, { level: 9 }).length });
+}
+console.log(JSON.stringify({ cacheName: `ours-supper-${contentHash}`, files: report }, null, 2));

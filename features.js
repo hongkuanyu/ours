@@ -173,11 +173,6 @@
   let editingDailyNoteId = null;
   let dailyDraftTimer = 0;
 
-  function clearDiaryDraftStatus() {
-    const status = $('#dailyDraftStatus');
-    if (status) status.textContent = '';
-  }
-
   function writeDiaryDraft() {
     const text = $('#dailyNoteInput').value;
     const date = $('#dailyNoteEntryDate').value || todayISO();
@@ -1326,6 +1321,13 @@
     });
   }
 
+  const activeRoute = () => window.OURS_APP_SHELL?.currentRoute?.() || 'today';
+  const renderVisibleFeatures = (route = activeRoute()) => {
+    if (route === 'memories') { renderDailyNotes(); renderMemories(); }
+    if (route === 'plans') renderWishes();
+    if (route === 'life') { renderCookingDashboard(); decorateDishCards(); }
+  };
+
   document.addEventListener('ours:data-changed', () => {
     dailyNotes = store.getJSON('ours-daily-notes-v1', []);
     if (!Array.isArray(dailyNotes)) dailyNotes = [];
@@ -1333,10 +1335,9 @@
     if (Array.isArray(storedWishes)) wishes = storedWishes;
     memoryOverrides = store.getJSON(MEMORY_KEY, []);
     if (!Array.isArray(memoryOverrides)) memoryOverrides = [];
-    renderDailyNotes();
-    renderWishes();
-    renderMemories();
+    renderVisibleFeatures();
   });
+  document.addEventListener('ours:route-changed', (event) => renderVisibleFeatures(event.detail?.route));
 
   function bindFeatureKeyboard() {
     document.addEventListener('keydown', (event) => {
@@ -1355,14 +1356,12 @@
     store.migrate();
     updateRelationshipExtras();
     bindMeeting();
-    renderDailyNotes();
     bindDailyNotes();
     bindWishesEnhanced();
     bindMemoriesEnhanced();
     bindCooking();
     bindShopping();
-    renderCookingDashboard();
-    decorateDishCards();
+    renderVisibleFeatures();
     bindBackup();
     bindActiveNavigation();
     bindFeatureKeyboard();

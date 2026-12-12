@@ -685,16 +685,18 @@
     renderPreferences();
   }
 
+  const activeRoute = () => window.OURS_APP_SHELL?.currentRoute?.() || 'today';
+  function renderVisiblePlus(route = activeRoute()) {
+    if (route === 'today') renderHomeTodos();
+    if (route === 'plans') { buildTodoSection(); renderTodoModule(); }
+    if (route === 'life') { buildGiftSection(); buildPreferenceSection(); renderGifts(); renderPreferences(); }
+  }
+
   function initTogetherPlus() {
-    buildTodoSection();
     buildHomeTodoCard();
-    buildGiftSection();
-    buildPreferenceSection();
-    renderTodoModule();
-    renderGifts();
-    renderPreferences();
+    renderVisiblePlus();
     document.dispatchEvent(new CustomEvent('ours:plus-ready'));
-    window.requestAnimationFrame(() => window.OURS_APP_SHELL?.renderRoute({ focus: false, animate: false }));
+    document.addEventListener('ours:route-changed', (event) => renderVisiblePlus(event.detail?.route));
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initTogetherPlus, { once: true });

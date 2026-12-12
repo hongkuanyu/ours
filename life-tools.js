@@ -1008,13 +1008,21 @@ api.getAllMemories().filter((memory) => !memory.seed || memory.updatedAt).forEac
       : '这台设备还没有导出过备份。';
   }
 
-  function renderAll() {
-    syncEventMemoryLinks();
-    renderSchedule();
-    renderWeeklyMenu();
-    renderHomeWeek();
-    renderReminders();
+  const activeRoute = () => window.OURS_APP_SHELL?.currentRoute?.() || 'today';
+  function renderVisibleLifeTools(route = activeRoute()) {
+    if (route === 'today') renderHomeWeek();
+    if (route === 'plans') renderSchedule();
+    if (route === 'life') renderWeeklyMenu();
+    if (!$('#remindersLayer')?.hidden) renderReminders();
     updateProfileBackupMeta();
+  }
+
+  function refreshLifeData() {
+    events = loadEvents();
+    reminderSettings = loadReminderSettings();
+    const storedMenu = store.getJSON(WEEKLY_MENU_KEY, null);
+    if (storedMenu && typeof storedMenu === 'object') weeklyMenu = storedMenu;
+    syncEventMemoryLinks();
   }
 
   function initLifeTools() {
@@ -1025,22 +1033,16 @@ api.getAllMemories().filter((memory) => !memory.seed || memory.updatedAt).forEac
     bindHomeQuickActions();
     bindReminders();
     bindSearch();
-    renderAll();
+    refreshLifeData();
+    renderVisibleLifeTools();
     document.addEventListener('ours:data-changed', () => {
-      events = loadEvents();
-      reminderSettings = loadReminderSettings();
-      const storedMenu = store.getJSON(WEEKLY_MENU_KEY, null);
-      if (storedMenu && typeof storedMenu === 'object') weeklyMenu = storedMenu;
-      syncEventMemoryLinks();
-      renderSchedule();
-      renderWeeklyMenu();
-      renderHomeWeek();
-      renderReminders();
-      updateProfileBackupMeta();
+      refreshLifeData();
+      renderVisibleLifeTools();
     });
+    document.addEventListener('ours:route-changed', (event) => renderVisibleLifeTools(event.detail?.route));
     const profileBody = $('#profileBody');
     if (profileBody) new MutationObserver(() => window.setTimeout(updateProfileBackupMeta, 0)).observe(profileBody, { childList: true });
-    window.setInterval(renderHomeWeek, 60000);
+    window.setInterval(() => { if (activeRoute() === 'today') renderHomeWeek(); }, 60000);
   }
 
   window.OURS_LIFE_TOOLS = {

@@ -109,18 +109,6 @@
     return { supported, permission, hasVapid, standalone: isStandalone(), ios: isIOS(), reason };
   }
 
-  function categoryEnabled(category) {
-    const keyById = {
-      memories: 'memory_events',
-      dates: 'date_events',
-      wishes: 'wish_events',
-      messages: 'message_events',
-      todos: 'todo_events',
-      life: 'life_events',
-    };
-    return preferences[keyById[category]] !== false;
-  }
-
   function normalizePreferences(row = {}) {
     return {
       ...DEFAULT_PREFERENCES,

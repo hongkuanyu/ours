@@ -352,6 +352,7 @@
     const expectedHash = canonicalHash(route, anchor);
     if (location.hash !== expectedHash) history.replaceState(null, '', expectedHash);
     const routeChanged = route !== currentRoute;
+    const previousRoute = currentRoute;
     if (currentRoute) scrollPositions.set(currentRoute, window.scrollY);
 
     if (routeChanged) {
@@ -375,6 +376,7 @@
       nextView.classList.add('is-active');
       currentRoute = route;
       currentAnchor = anchor;
+      document.dispatchEvent(new CustomEvent('ours:route-changed', { detail: { route, anchor, previousRoute } }));
       setNavigationState(route);
       updateTopbar(route);
       const targetScroll = scrollPositions.get(route) || 0;

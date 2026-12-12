@@ -28,20 +28,37 @@
     }[character]));
   }
 
+  function isValidDateString(value) {
+    const text = String(value || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+    const [year, month, day] = text.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  }
+
   function readEntries() {
     const value = store.getJSON(KEY, []);
     if (!Array.isArray(value)) return [];
-    return value.filter((item) => item && item.id && item.title && item.date && TYPES[item.type]).map((item) => ({
-      id: String(item.id),
-      type: TYPES[item.type] ? item.type : 'daily',
-      title: String(item.title),
-      date: String(item.date),
-      details: String(item.details || ''),
-      repair: String(item.repair || ''),
-      author: String(item.author || ''),
-      createdAt: String(item.createdAt || ''),
-      updatedAt: String(item.updatedAt || item.createdAt || ''),
-    }));
+    const seen = new Set();
+    return value.filter((item) => item && isValidDateString(item.date) && TYPES[item.type])
+      .map((item) => ({
+        id: String(item.id).trim(),
+        type: item.type,
+        title: String(item.title).trim(),
+        date: String(item.date).trim(),
+        details: String(item.details || ''),
+        repair: String(item.repair || ''),
+        author: String(item.author || ''),
+        createdAt: String(item.createdAt || ''),
+        updatedAt: String(item.updatedAt || item.createdAt || ''),
+      }))
+      .filter((item) => {
+        if (!item.id || !item.title) return false;
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
   }
 
   function saveEntries() {

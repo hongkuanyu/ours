@@ -59,7 +59,7 @@
 - 减少动态模式会关闭光标跟随、视差、持续背景动画和大幅度位移
 - JavaScript 未能启动时，标题和核心内容仍保持可见，不会出现整屏透明
 - 新增页面与设置弹窗均支持 ESC、Tab 焦点循环、背景 inert 和焦点返回
-- Service Worker 当前版本为 `ours-supper-v46`
+- 源码开发缓存版本为 `ours-supper-v46`；生产构建自动改用内容哈希缓存名
 - PWA 图标采用用户提供的原创手绘粉猪插画，经过正方形适配、模板安全区与平台水印清理，提供 Any、Maskable、Apple Touch 与 32px favicon 版本
 
 ## App Shell 3.0（Phase 1）
@@ -195,20 +195,43 @@ Local Mode 仍是无需登录即可使用的默认入口。当前工作区已接
 
 启用真实云端前，请严格按 `docs/cloud-couple-mode.md` 执行 SQL、配置 Supabase，并用两个独立账号验收 RLS、照片权限、冲突和账号撤销。Web Push 的数据库迁移、Edge Function、VAPID、Cron 和真机步骤见 `docs/web-push.md`。数据库迁移、VAPID Secrets、Edge Function 和 Cron 已部署并通过 Supabase 内部调用验证。当前 Windows 网络访问 `*.supabase.co` 会发生 TLS 重置，国外检测节点可正常访问；在受限网络中使用时需要 VPN 或可用的自定义域名。真机推送仍需最终验收。
 
-## 本地运行与测试
+## 本地运行、构建与测试
 
 ```powershell
 cd C:\Users\cristiano\Desktop\大学\ours-public
-python -m http.server 4192 --bind 127.0.0.1
+npm ci
+npm run dev
 ```
 
-打开 `http://127.0.0.1:4192/`。项目是纯静态 HTML/CSS/JavaScript，不需要安装依赖或配置 API Key。
+打开 `http://127.0.0.1:4192/`。开发模式直接加载源码；生产构建会生成单 CSS、单 JS 和内容哈希 Service Worker：
+
+```powershell
+npm run build
+npm test
+```
+
+属性测试与不变量说明见 `docs/invariants.md`。当前模型/属性套件包含 169,985 个案例，包括 146,463 个真实日期的穷尽检查；浏览器属性套件覆盖关系日志损坏数据、备份往返、120 个随机视口组合、旧路由和重复 ID。
+
+## 性能基线
+
+同机 Fast 3G + 4× CPU 限速、关闭浏览器缓存时：
+
+| 指标 | 源码多文件 | 生产包 + 路由懒渲染 |
+|---|---:|---:|
+| 执行资源请求 | 31 | 8 |
+| 传输体积（本地无 gzip） | 698 KB | 503 KB |
+| JS gzip | 约 131 KB | 90 KB |
+| 首屏 DOM 节点 | 2164 | 约 1362 |
+| FCP | 约 3.7 s | 约 3.0 s |
+| LCP | 约 4.0 s | 约 3.3 s |
+
+“快 100 倍”不是这类 0.7 MB 静态应用的现实工程目标。当前优化重点是把阻塞资源、首屏 DOM、重复计算和长任务压下来，同时保持功能与离线能力。生产构建把 9 个 CSS 和 16 个脚本合并为 2 个资源，并在首次进入路由时才渲染照片、点菜、约会和礼物模块。
 
 已执行的主要浏览器验收：
 
 - 五页 Hash 路由、浏览器前进 / 返回、页面级滚动位置恢复和旧链接映射
 - Liquid Glass 底部导航、桌面侧边导航、快捷添加 Sheet、全局搜索与设置入口
-- PWA 快捷方式、Service Worker `ours-supper-v46` 离线缓存与更新提示
+- PWA 快捷方式、内容哈希 Service Worker 离线缓存与更新提示
 - 320×568、375×812、390×844、430×932、768×1024、1024×768、1440×900
 - iPhone 15 尺寸移动端触控模拟：五页导航、快捷添加、安全区与 58px 以上触控目标
 - 菜谱分享文案识别：菜名、3 种复合食材、3 个步骤、来源平台与链接清洗
@@ -233,14 +256,14 @@ python -m http.server 4192 --bind 127.0.0.1
 - 智能菜谱短链接限制、完整文案预览、覆盖前确认
 - 导出、损坏备份拒绝、有效备份往返
 - 弹窗 ESC、Tab 焦点循环、背景 inert、关闭后焦点恢复
-- PWA 离线打开、Service Worker `ours-supper-v46` 缓存
+- PWA 离线打开、生产内容哈希 Service Worker 缓存
 - Reduced Motion 下持续动画、光标跟随和视差均关闭
 
 Safari 的完整安装、系统分享面板、软键盘和真实 iPhone 安全区域仍需要在设备上复测。当前移动端测试是 iPhone 设备参数模拟，不等同于真实 iOS Safari；Android Chrome 真机、已安装 PWA、真实 Supabase 双账号/RLS、VAPID Edge Function 和系统推送也尚未验证。
 
 ## GitHub Pages
 
-推送到 `main` 后，`.github/workflows/pages.yml` 会自动发布。当前 Service Worker 缓存版本是 `ours-supper-v46`，应用外壳同时包含 `profile.js`、`second-pass.js`、`third-pass.css`、`third-pass.js`、`life-tools.css`、`life-tools.js`、`app-shell.css`、`app-shell.js`、`relationship-log.css`、`relationship-log.js`、`liquid-dock.css`、`liquid-dock.js`、`together-plus.css`、`together-plus.js`、`cloud-config.js`、`cloud-sync.css`、`cloud-sync.js`、`notification-center.css` 和 `notification-center.js`。
+推送到 `main` 后，`.github/workflows/pages.yml` 会自动发布。生产构建由 `npm test` 验证后生成 `_site/index.html`、`_site/bundle.css`、`_site/bundle.js` 和内容哈希命名的 Service Worker 缓存。GitHub Pages 只发布 `_site`，不会直接发布 16 个独立脚本和 9 个独立样式文件。
 
 更新脚本或样式后应继续提升 `service-worker.js` 中的缓存版本。已安装 PWA 重新打开时使用网络优先策略获取新版脚本；离线时回退到缓存。
 

@@ -309,13 +309,6 @@
     return Object.values(cart).reduce((sum, quantity) => sum + Number(quantity || 0), 0);
   }
 
-  function getCartTotal() {
-    return Object.entries(cart).reduce((sum, [id, quantity]) => {
-      const dish = getAllDishes().find((item) => item.id === id);
-      return sum + (dish ? dish.price * quantity : 0);
-    }, 0);
-  }
-
   function renderDishes() {
     const filtered = activeCategory === '全部'
       ? getAllDishes()
@@ -354,8 +347,8 @@
         card.style.setProperty('--card-ry', '0deg');
       });
     });
+    document.dispatchEvent(new CustomEvent("ours:dishes-rendered"));
   }
-  document.dispatchEvent(new CustomEvent("ours:dishes-rendered"));
 
   function openLayer(layer, panel) {
     layerFocus.set(layer, document.activeElement);
@@ -816,29 +809,6 @@
     });
   }
 
-  function openMemory(index) {
-    const memory = config.memories[index];
-    if (!memory) return;
-    $('#memoryModalImage').src = memory.src;
-    $('#memoryModalImage').alt = memory.title;
-    $('#memoryModalMeta').textContent = `${memory.date} / ${memory.location}`;
-    $('#memoryModalTitle').textContent = memory.title;
-    $('#memoryModalText').textContent = memory.text;
-    openLayer($('#memoryLayer'), $('#memoryDialog'));
-  }
-
-  function closeMemory() {
-    closeLayer($('#memoryLayer'), $('#memoryDialog'));
-  }
-
-  function bindMemories() {
-    $('#memoryGrid').addEventListener('click', (event) => {
-      const card = event.target.closest('[data-memory-index]');
-      if (card) openMemory(Number(card.dataset.memoryIndex));
-    });
-    $('#memoryBackdrop').addEventListener('click', closeMemory);
-    $('#closeMemory').addEventListener('click', closeMemory);
-  }
   function burstConfetti(x, y) {
     if (reducedMotion) return;
     const layer = document.createElement('div');
@@ -869,10 +839,6 @@
     return config.wishes.map((wish) => ({ ...wish, done: false }));
   }
 
-  function saveWishes() {
-    try { localStorage.setItem(WISH_KEY, JSON.stringify(wishes)); } catch {}
-  }
-
   function renderWishes() {
     const complete = wishes.filter((wish) => wish.done).length;
     $('#wishProgress').textContent = `${String(complete).padStart(2, '0')} / ${String(wishes.length).padStart(2, '0')}`;
@@ -886,34 +852,6 @@
     `).join('');
   }
 
-  function bindWishes() {
-    $('#wishList').addEventListener('click', (event) => {
-      const button = event.target.closest('button');
-      const item = event.target.closest('[data-wish-id]');
-      if (!button || !item) return;
-      const wish = wishes.find((entry) => entry.id === item.dataset.wishId);
-      if (!wish) return;
-      wish.done = !wish.done;
-      saveWishes();
-      renderWishes();
-      if (wish.done) {
-        burstConfetti(event.clientX, event.clientY);
-        showToast('又点亮一件想一起做的事。');
-      }
-    });
-
-    $('#wishForm').addEventListener('submit', (event) => {
-      event.preventDefault();
-      const input = $('#wishInput');
-      const title = input.value.trim();
-      if (!title) return;
-      wishes.push({ id: `wish-${Date.now()}`, title, done: false });
-      input.value = '';
-      saveWishes();
-      renderWishes();
-      showToast('已经放进我们的待办清单。');
-    });
-  }
   const HEART_KEY = 'ours-supper-heart-v2';
 
   function bindHeart() {
@@ -1049,7 +987,6 @@
       if (event.key !== 'Escape') return;
       if (!$('#dishEditorLayer').hidden) closeDishEditor();
       else if (!$('#dishLayer').hidden) closeDish();
-      else if (!$('#memoryLayer').hidden) closeMemory();
       else if (!$('#orderLayer').hidden) closeOrder();
       else if (!$('#installLayer').hidden) closeLayer($('#installLayer'), $('.install-sheet'));
       else if (document.body.classList.contains('menu-open')) $('#menuToggle').click();
@@ -1060,11 +997,14 @@
     document.title = `OURS — ${config.myName || 'HKY'} × ${config.herName || 'HYJ'}`;
     updateDates();
     updateClock();
-    renderMemories();
     wishes = loadWishes();
-    renderWishes();
-    renderDishes();
-    renderCart();
+    const renderRouteData = (route) => {
+      if (route === 'memories') renderMemories();
+      if (route === 'plans') renderWishes();
+      if (route === 'life') { renderDishes(); renderCart(); }
+    };
+    renderRouteData(window.OURS_APP_SHELL?.currentRoute?.() || 'today');
+    document.addEventListener('ours:route-changed', (event) => renderRouteData(event.detail?.route));
     bindNavigation();
     bindMenu();
     bindDishEditor();
