@@ -287,6 +287,7 @@
   function saveCustomDishes() {
     try {
       localStorage.setItem(CUSTOM_DISH_KEY, JSON.stringify(customDishes));
+      document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'dish' } }));
       return true;
     } catch {
       return false;
@@ -728,7 +729,9 @@
       number, note, total, items: entries.map(({ dish, quantity }) => ({ id: dish.id, name: dish.name, quantity, price: dish.price })),
       createdAt: new Date().toISOString(),
     };
-    try { localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order)); } catch {}
+    try { localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order)); }
+    catch { showToast('点菜单没有保存，请检查设备存储空间。'); return; }
+    document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'order' } }));
     $('#orderNumber').textContent = number;
     $('#orderSuccessCopy').textContent = buildOrderText(entries, note, total, number);
     $('#orderBody').hidden = true;
@@ -1005,6 +1008,12 @@
     };
     renderRouteData(window.OURS_APP_SHELL?.currentRoute?.() || 'today');
     document.addEventListener('ours:route-changed', (event) => renderRouteData(event.detail?.route));
+    document.addEventListener('ours:data-changed', event => {
+      if (event.detail?.source !== 'cloud') return;
+      customDishes = loadCustomDishes();
+      cart = loadCart();
+      if (window.OURS_APP_SHELL?.currentRoute() === 'life') renderRouteData('life');
+    });
     bindNavigation();
     bindMenu();
     bindDishEditor();

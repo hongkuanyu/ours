@@ -7,6 +7,13 @@
   try { profile = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch {}
   if (!profile || typeof profile !== 'object' || Array.isArray(profile)) profile = {};
 
+  const initialProfile = {
+    myName: defaults.myName || '宝宝', herName: defaults.herName || '宝宝',
+    relationshipStart: defaults.relationshipStart || '2026-10-20',
+    birthdayMonth: Number(defaults.birthday?.month || 11),
+    birthdayDay: Number(defaults.birthday?.day || 25),
+    birthdayYear: Number(defaults.birthday?.year) || null,
+  };
   const myName = profile.myName && !genericNames.has(profile.myName) ? profile.myName : (defaults.myName || '宝宝');
   const herName = profile.herName && !genericNames.has(profile.herName) ? profile.herName : (defaults.herName || '宝宝');
   const relationshipStart = profile.relationshipStart && !legacyStarts.has(profile.relationshipStart)
@@ -38,17 +45,18 @@
 
   if (normalizedProfile.nextMeeting) localStorage.setItem('ours-next-meeting-v1', JSON.stringify(normalizedProfile.nextMeeting));
 
+  const now = new Date().toISOString();
+  const anniversaries = [
+    { id: 'anniversary-first-hold', title: '第一次牵手', date: '2026-11-01', allDay: true, startTime: '', endTime: '', location: '', status: 'confirmed', budget: '', actualCost: '', notes: '我们的第一次牵手。', prepItems: [], reminderDays: [0, 7], reminderEnabled: true, createdAt: now, updatedAt: now },
+    { id: 'anniversary-first-kiss', title: '第一次亲脸', date: '2026-11-01', allDay: true, startTime: '', endTime: '', location: '', status: 'confirmed', budget: '', actualCost: '', notes: '第一次亲脸的纪念日。', prepItems: [], reminderDays: [0, 7], reminderEnabled: true, createdAt: now, updatedAt: now },
+  ];
+  window.OURS_INITIAL_RECORDS = { [PROFILE_KEY]: initialProfile, 'ours-events-v1': anniversaries };
   const seedMarker = 'ours-personal-seed-v1';
   if (!localStorage.getItem(seedMarker)) {
     try {
       const eventsKey = 'ours-events-v1';
       const existing = JSON.parse(localStorage.getItem(eventsKey) || '[]');
       const current = Array.isArray(existing) ? existing : [];
-      const now = new Date().toISOString();
-      const anniversaries = [
-        { id: 'anniversary-first-hold', title: '第一次牵手', date: '2026-11-01', allDay: true, startTime: '', endTime: '', location: '', status: 'confirmed', budget: '', actualCost: '', notes: '我们的第一次牵手。', prepItems: [], reminderDays: [0, 7], reminderEnabled: true, createdAt: now, updatedAt: now },
-        { id: 'anniversary-first-kiss', title: '第一次亲脸', date: '2026-11-01', allDay: true, startTime: '', endTime: '', location: '', status: 'confirmed', budget: '', actualCost: '', notes: '第一次亲脸的纪念日。', prepItems: [], reminderDays: [0, 7], reminderEnabled: true, createdAt: now, updatedAt: now },
-      ];
       const merged = [...current, ...anniversaries.filter((seed) => !current.some((item) => item?.id === seed.id))];
       localStorage.setItem(eventsKey, JSON.stringify(merged));
       localStorage.setItem(seedMarker, '2026-11-01');

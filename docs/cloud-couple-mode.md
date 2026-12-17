@@ -9,7 +9,7 @@
 - 每个空间最多 2 位活跃成员；邀请码 24 小时过期且单次使用
 - Supabase Postgres RLS：只有当前空间成员能读取对应记录
 - 私有 Bucket `ours-couple-media`，单张照片上限 16 MiB，并限制为常见图片 MIME 类型
-- 只有用户明确点击“确认并开启双向同步”后，才读取云端内容或上传本机记录与照片
+- 用户点「创建空间并同步」「确认加入并同步」或「确认并开启双向同步」授权后，才同步记录和照片。
 - 本地修改队列、联网恢复、自动同步和手动同步；关系日志通过 `ours-relationship-log-v1` 同步
 - 关系日志中的日常、约会、吵架、和好和特别事件只对双人空间成员可见
 - 版本冲突审阅：保留本机或使用云端，不做静默最后写入覆盖
@@ -35,8 +35,14 @@ window.OURS_CLOUD_CONFIG = Object.freeze({
 });
 ```
 
-5. 用两个不同浏览器或隐私窗口创建两个账号。账号 A 创建空间并生成邀请码，账号 B 加入。
-6. 两端分别点击“确认并开启双向同步”，先测试读取，再测试新增、修改、离线和冲突。
+5. 在「我们 → 双人空间」用账号 A 点「创建空间并同步」。用另一部手机扫码，登录账号 B，点「确认加入并同步」。需要邮件验证时，验证后回到原扫码页登录。已配对的用户直接登录，在新设备上确认开启同步。
+6. 核对 A 的「我的厨房」和 B 的「我的菜单」。B 点菜后，在 A 的厨房确认菜名及备注。核对两端的「已配对」和各自最近同步时间。
+
+### 升级已有空间
+
+已有数据库只需执行 `supabase/migrations/202612170001_pair_status.sql`。创建者沿用 `owner` 身份，加入者沿用 `member` 身份。成员查询独立于同步授权。成功完成记录和照片同步后，服务端才写入当前成员的 `last_sync_at`。旧客户端还没有上报时显示「尚未同步」。
+
+在项目根目录执行 `npm ci` 和 `npx playwright install chromium`，再执行 `npm run test:pairing`。测试使用隔离浏览器、模拟登录接口和内存 PostgreSQL，实际解码二维码并运行邀请与同步函数。也可以通过 `CHROME_BIN` 指定已有的 Chromium。
 7. 在 Supabase 检查 Storage Bucket 必须保持 private，且 SQL 中的所有 RLS 策略存在。
 8. Web Push 还需要执行 `supabase/migrations/202610280001_activity_push.sql`、生成 VAPID、部署 `ours-push-dispatch` 并配置 Cron，详见 `docs/web-push.md`。
 

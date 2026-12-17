@@ -37,6 +37,8 @@
   <script src="app-shell.js" defer></script>
   <script src="relationship-log.js" defer></script>
   <script src="together-plus.js" defer></script>
+  <script src="node_modules/qrcode-generator/dist/qrcode.js" defer></script>
+  <script src="pairing.js" defer></script>
   <script src="cloud-sync.js" defer></script>
   <script src="notification-center.js" defer></script>
 </head>
@@ -171,7 +173,7 @@
           <button type="button" data-quick-add="event"><span>＋</span>约会</button>
           <button type="button" data-quick-add="relationship"><span>＋</span>记录</button>
           <button type="button" data-quick-add="wish"><span>＋</span>愿望</button>
-          <button type="button" data-quick-add="recipe"><span>＋</span>点菜</button>
+          <button type="button" data-app-action="menu"><span>＋</span>点菜</button>
           <button type="button" data-quick-add="note"><span>＋</span>心里话</button>
         </div>
         <div class="today-week-grid" id="todayWeekGrid"></div>

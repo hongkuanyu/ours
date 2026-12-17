@@ -121,7 +121,6 @@
       actions: [
         { label: '编辑小档案', action: 'profile', primary: true },
         { label: '备份我们的世界', action: 'backup' },
-        { label: '云端同步', action: 'cloud' },
         { label: '检查更新', action: 'check-update' },
       ],
     },
@@ -293,6 +292,14 @@
   }
 
   function routeFromHash(rawHash = location.hash) {
+    // Keep one-use invitations out of query strings, request logs and canonical URLs.
+    if (rawHash.startsWith('#/join/')) {
+      const token = rawHash.slice(7);
+      const code = /^[a-f0-9]{48}$/i.test(token) ? token.toLowerCase() : 'invalid';
+      sessionStorage.setItem('ours-pending-invite', code);
+      document.dispatchEvent(new CustomEvent('ours:invite-received'));
+      return { route: 'us', anchor: 'cloudSync' };
+    }
     const raw = decodeURIComponent(String(rawHash || '').replace(/^#\/?/, ''));
     if (!raw) return { route: 'today', anchor: '' };
     const [routeToken, ...anchorParts] = raw.split('/');
@@ -490,6 +497,8 @@
         window.setTimeout(() => $('#wishInput')?.focus({ preventScroll: true }), 240);
       },
       shopping: () => triggerExisting('#openShopping'),
+      menu: () => navigate('life', 'menu'),
+      'add-dish': () => triggerExisting('#addCustomDish'),
       order: () => triggerExisting('#orderFab'),
       cooking: () => triggerExisting('#openTodayCooking'),
       profile: () => triggerExisting('#openProfile'),
@@ -516,6 +525,10 @@
       closeQuickAdd({ restoreFocus: false });
       navigate(targetRoute, '', { focus: false });
       window.setTimeout(() => {
+        if (action === 'recipe') {
+          triggerAction(document.body.dataset.tableRole === 'guest' ? 'menu' : 'add-dish');
+          return;
+        }
         const button = $(`[data-quick-add="${action}"]`);
         if (button) button.click();
         else triggerAction(action === 'memory' ? 'new-memory' : action === 'event' ? 'new-event' : action === 'relationship' ? 'new-relationship' : action === 'todo' ? 'new-todo' : action === 'wish' ? 'new-wish' : action === 'note' ? 'new-note' : 'shopping');

@@ -5,6 +5,7 @@
   const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const config = window.OURS_CLOUD_CONFIG || {};
   const store = window.OURS_STORE;
+  const pair = window.OURS_PAIR;
   const sessionKey = 'ours-cloud-session-v1';
   const syncMetaKey = 'ours-cloud-sync-v1';
   const queueKey = 'ours-cloud-queue-v1';
@@ -55,9 +56,72 @@
   let remoteAppliedThisSync = false;
   let syncing = false;
   let syncTimer = 0;
-  let statusText = cloudEnabled ? '尚未登录' : '尚未配置';
+  let statusText = '';
   let lastError = '';
   let registrationHint = '';
+  let invite = null;
+  let pairStatus = null;
+  let pairError = '';
+  let checkingAccount = Boolean(session?.access_token);
+  let busy = false;
+  let signupMode = false;
+  let lookupFailed = false;
+  let requestId = 0;
+  let enteringCode = false;
+  let authEmail = '';
+  const joined = () => Boolean(session?.access_token && couple?.id && pairStatus?.partner_joined_at);
+
+  function applyCouple(row) {
+    const next = row?.couple_id ? { id: row.couple_id, name: row.name || '我们的双人空间',
+      role: row.role, userId: session.user.id } : null;
+    if (couple?.id !== next?.id || couple?.userId !== next?.userId) {
+      pairStatus = null;
+      pairError = '';
+      invite = null;
+      requestId++;
+    }
+    if (next) {
+      const scope = session.user.id + '/' + next.id;
+      const sameLegacySpace = !settings.scope && couple?.id === next.id && (!couple.userId || couple.userId === session.user.id);
+      if (settings.scope !== scope && !sameLegacySpace) {
+        // Do not inherit a previous account's upload consent or pending mutations.
+        settings = { autoSync: true, syncEnabled: false, notificationBaselineReady: false };
+        queue = [];
+        conflicts = {};
+        syncMeta = {};
+        saveLocal(queueKey, queue);
+        saveLocal(conflictsKey, conflicts);
+        saveLocal(syncMetaKey, syncMeta);
+      }
+      settings.scope = scope;
+      saveLocal(settingsKey, settings);
+    }
+    couple = next;
+    saveLocal(coupleKey, next);
+  }
+
+  async function refreshPair(synced = false) {
+    if (!session?.access_token || !couple?.id || (!synced && syncing)) return;
+    const id = ++requestId;
+    const wasJoined = joined();
+    try {
+      const rows = await rpc('ours_pair_status', { p_couple_id: couple.id, p_synced: synced });
+      if (requestId !== id) return;
+      const row = rows?.[0];
+      if (!['owner', 'member'].includes(row?.my_role)) throw new Error('无法确认成员身份。');
+      pairStatus = row;
+      couple.role = row.my_role;
+      pairError = '';
+      if (joined()) invite = null;
+      if (wasJoined !== joined()) emitCloudSessionChanged();
+      return row;
+    } catch (error) {
+      if (requestId === id) pairError = '暂时无法更新配对状态，请稍后刷新。';
+      if (synced) throw new Error('内容已同步，时间未能上报，请重试。');
+    } finally {
+      if (requestId === id && !synced) renderCloudPanel();
+    }
+  }
 
   function saveLocal(key, value) {
     return store?.setJSON(key, value) || false;
@@ -68,6 +132,12 @@
     if (/failed to fetch|networkerror|load failed|fetch failed|econnreset|connection reset/i.test(message)) {
       return '无法连接 Supabase。请检查网络；受限网络可能需要 VPN 或可用的自定义域名。';
     }
+    if (/INVITE_INVALID_OR_EXPIRED/.test(message)) return '邀请已过期或已用过，请对方重新生成二维码。';
+    if (/COUPLE_FULL/.test(message)) return '这个空间已经有两位成员了。';
+    if (/ALREADY_IN_COUPLE/.test(message)) return '你已经有双人空间了，请重新登录查看。';
+    if (/Invalid login credentials/i.test(message)) return '邮箱或密码不正确，请检查后重试。';
+    if (/Email not confirmed/i.test(message)) return '请先点击注册邮件里的验证链接，再回来登录。';
+    if (/email rate limit/i.test(message)) return '验证邮件发送频繁，请稍后再试。';
     return message;
   }
 
@@ -76,7 +146,7 @@
       detail: {
         configured: cloudEnabled,
         authenticated: Boolean(session?.access_token),
-        paired: Boolean(couple?.id),
+        paired: joined(),
         user: session?.user || null,
         couple: couple || null,
       },
@@ -126,8 +196,13 @@
       body: JSON.stringify({ refresh_token: session.refresh_token }),
     });
     if (!response.ok) {
-      persistSession(null);
-      return null;
+      if (response.status === 400 || response.status === 401) {
+        persistSession(null);
+        applyCouple(null);
+        emitCloudSessionChanged();
+        throw new Error('登录已过期，请重新登录。');
+      }
+      throw new Error('暂时无法续期，请稍后重试。');
     }
     const next = normalizeSession(await response.json());
     if (next) persistSession(next);
@@ -178,8 +253,10 @@
       auth: false,
       body: JSON.stringify({ email, password, data: { display_name: displayName || '' } }),
     });
-    if (payload?.access_token) persistSession(normalizeSession(payload));
-    else registrationHint = payload?.user?.identities?.length === 0 ? '这个邮箱已经注册，请直接登录。' : '账号已创建，请检查邮箱并完成验证后登录。';
+    if (payload?.access_token) {
+      persistSession(normalizeSession(payload));
+      statusText = '已登录';
+    } else registrationHint = payload?.user?.identities?.length === 0 ? '这个邮箱已经注册，请直接登录。' : '请查收验证邮件，验证后回到本页登录。';
     await loadCouple();
     renderCloudPanel();
     emitCloudSessionChanged();
@@ -188,8 +265,11 @@
   async function signOut() {
     try { if (session?.access_token) await apiFetch('/auth/v1/logout', { method: 'POST' }); } catch {}
     persistSession(null);
-    couple = null;
-    saveLocal(coupleKey, null);
+    applyCouple(null);
+    pair.forget();
+    authEmail = registrationHint = lastError = '';
+    enteringCode = false;
+    checkingAccount = false;
     statusText = '已退出云端';
     renderCloudPanel();
     emitCloudSessionChanged();
@@ -197,39 +277,50 @@
 
   async function loadCouple() {
     if (!session?.access_token) { couple = null; return null; }
-    const result = await rpc('ours_my_couple');
+    let result;
+    try {
+      result = await rpc('ours_my_couple');
+      lookupFailed = false;
+    } catch (error) {
+      lookupFailed = true;
+      throw error;
+    }
     const row = Array.isArray(result) ? result[0] : result;
-    couple = row?.couple_id ? { id: row.couple_id, name: row.name || '我们的双人空间' } : null;
-    saveLocal(coupleKey, couple);
+    applyCouple(row);
+    if (couple) {
+      statusText = '已登录';
+      await refreshPair();
+    }
     return couple;
   }
 
   async function createCouple(name) {
-    const result = await rpc('ours_create_couple', { p_name: name || '我们的双人空间' });
-    const row = Array.isArray(result) ? result[0] : result;
-    couple = { id: row?.couple_id || row?.id, name: row?.name || name || '我们的双人空间' };
-    saveLocal(coupleKey, couple);
-    renderCloudPanel();
+    const [row] = await rpc('ours_create_couple', { p_name: name || '我们的双人空间' });
+    applyCouple({ ...row, role: 'owner' });
     emitCloudSessionChanged();
     return couple;
   }
 
   async function createInvite() {
-    if (!couple?.id) throw new Error('请先创建双人空间。');
-    const result = await rpc('ours_create_invite', { p_couple_id: couple.id });
-    const row = Array.isArray(result) ? result[0] : result;
-    return row?.invite_code || row?.token || String(row || '');
+    if (couple?.role !== 'owner' || joined()) throw new Error('请先确认空间和成员状态。');
+    const [row] = await rpc('ours_create_invite', { p_couple_id: couple.id });
+    const token = pair.parseInvite(row?.invite_code);
+    if (!token) throw new Error('生成邀请失败，请重试。');
+    invite = { token, expires: row.expires_at };
+    return token;
   }
 
   async function acceptInvite(code) {
-    const result = await rpc('ours_accept_invite', { p_token: String(code || '').trim() });
-    const row = Array.isArray(result) ? result[0] : result;
-    couple = { id: row?.couple_id || row?.id, name: row?.name || '我们的双人空间' };
-    saveLocal(coupleKey, couple);
-    renderCloudPanel();
+    const token = pair.parseInvite(code);
+    if (!token) throw new Error('请粘贴完整的邀请链接或邀请码。');
+    const [row] = await rpc('ours_accept_invite', { p_token: token });
+    applyCouple({ ...row, role: 'member' });
+    pair.forget();
+    enteringCode = false;
     emitCloudSessionChanged();
     return couple;
   }
+
   function getMeta(key) {
     return syncMeta.versions?.[key] ? { version: syncMeta.versions[key], raw: syncMeta.syncedRaw?.[key] || '' } : { version: 0, raw: '' };
   }
@@ -281,34 +372,33 @@
     if (!session?.access_token || !couple?.id || !navigator.onLine) return;
     const pending = queue.slice();
     for (const item of pending) {
-      try {
-        const response = await rpc('ours_push_record', {
-          p_couple_id: couple.id,
-          p_record_key: item.key,
-          p_payload: item.payload,
-          p_base_version: item.baseVersion,
-          p_mutation_id: item.mutationId,
-          p_notify: item.notify === true,
-        });
-        const row = Array.isArray(response) ? response[0] : response;
-        if (row?.status === 'ok') {
-          setMeta(item.key, row.version, item.raw);
-          removeQueueKey(item.key);
-        } else {
-          conflicts[item.key] = {
-            key: item.key,
-            local: item.payload,
-            localRaw: item.raw,
-            remote: row?.payload ?? null,
-            remoteVersion: Number(row?.version) || 0,
-            detectedAt: new Date().toISOString(),
-          };
-          removeQueueKey(item.key);
-          saveLocal(conflictsKey, conflicts);
-        }
-      } catch (error) {
-        lastError = error.message || '同步失败';
-        break;
+      const response = await rpc('ours_push_record', {
+        p_couple_id: couple.id,
+        p_record_key: item.key,
+        p_payload: item.payload,
+        p_base_version: item.baseVersion,
+        p_mutation_id: item.mutationId,
+        p_notify: item.notify === true,
+      });
+      const row = Array.isArray(response) ? response[0] : response;
+      if (row?.status === 'ok') {
+        setMeta(item.key, row.version, item.raw);
+        removeQueueKey(item.key);
+        // A second edit may have arrived while this request was in flight.
+        enqueueLocalChange(item.key);
+      } else if (row?.status === 'conflict') {
+        conflicts[item.key] = {
+          key: item.key,
+          local: item.payload,
+          localRaw: item.raw,
+          remote: row.payload ?? null,
+          remoteVersion: Number(row.version) || 0,
+          detectedAt: new Date().toISOString(),
+        };
+        removeQueueKey(item.key);
+        saveLocal(conflictsKey, conflicts);
+      } else {
+        throw new Error('云端未确认收到记录，请重试。');
       }
     }
   }
@@ -316,7 +406,7 @@
   function applyRemoteRecord(key, payload, version) {
     applyingRemote = true;
     try {
-      store.setJSON(key, payload);
+      if (!store.setJSON(key, payload)) throw new Error('本机存储空间不足，无法保存同步记录。');
       const raw = JSON.stringify(payload);
       setMeta(key, version, raw);
     } finally {
@@ -324,15 +414,45 @@
     }
   }
 
+  // PostgreSQL jsonb reorders object keys. Compare values without changing array order.
+  function canonical(value) {
+    return JSON.stringify(value, (_, child) => child && typeof child === 'object' && !Array.isArray(child)
+      ? Object.fromEntries(Object.keys(child).sort().map(key => [key, child[key]])) : child);
+  }
+
+  function untouchedSeed(key, local) {
+    const seed = window.OURS_INITIAL_RECORDS?.[key];
+    if (!seed) return false;
+    if (key !== 'ours-events-v1') return canonical(seed) === canonical(local);
+    if (!Array.isArray(local) || local.some(item => !item || item.createdAt !== item.updatedAt)) return false;
+    const contents = list => list.map(({ createdAt, updatedAt, ...fields }) => fields);
+    return canonical(contents(seed)) === canonical(contents(local));
+  }
+
   async function pullRecords() {
     if (!session?.access_token || !couple?.id || !navigator.onLine) return;
     const rows = await rpc('ours_list_records', { p_couple_id: couple.id });
-    if (!Array.isArray(rows)) return;
+    if (!Array.isArray(rows)) throw new Error('无法读取云端记录。');
     rows.forEach((row) => {
       if (!localRecordKeys.includes(row.record_key)) return;
       const meta = getMeta(row.record_key);
       const localRaw = currentRaw(row.record_key);
       const localChanged = localRaw !== null && localRaw !== meta.raw;
+      if (Number(row.version) <= meta.version && localRaw !== null) return;
+      const local = localRaw === null ? null : JSON.parse(localRaw);
+      const same = localRaw !== null && canonical(local) === canonical(row.payload);
+      if (same || (!meta.version && untouchedSeed(row.record_key, local))) {
+        if (same) setMeta(row.record_key, row.version, localRaw);
+        else {
+          applyRemoteRecord(row.record_key, row.payload, Number(row.version));
+          remoteAppliedThisSync = true;
+        }
+        if (conflicts[row.record_key]) {
+          delete conflicts[row.record_key];
+          saveLocal(conflictsKey, conflicts);
+        }
+        return;
+      }
       if (localChanged && Number(row.version) > meta.version) {
         conflicts[row.record_key] = {
           key: row.record_key,
@@ -388,7 +508,8 @@
   async function syncPhotos() {
     if (!session?.access_token || !couple?.id || !navigator.onLine) return;
     const remotePhotos = await rpc('ours_list_photos', { p_couple_id: couple.id });
-    const remoteMap = new Map(Array.isArray(remotePhotos) ? remotePhotos.map((photo) => [photo.id, photo]) : []);
+    if (!Array.isArray(remotePhotos)) throw new Error('无法读取云端照片。');
+    const remoteMap = new Map(remotePhotos.map((photo) => [photo.id, photo]));
     const localPhotos = await store.listPhotos();
     const localMap = new Map(localPhotos.map((photo) => [photo.id, photo.blob]));
     for (const [photoId, blob] of localMap) {
@@ -421,6 +542,7 @@
       return false;
     }
     syncing = true;
+    remoteAppliedThisSync = false;
     statusText = '正在同步…';
     lastError = '';
     renderCloudPanel();
@@ -429,20 +551,27 @@
       await flushQueue();
       await pullRecords();
       await syncPhotos();
-      syncMeta.lastSyncAt = new Date().toISOString();
+      if (!navigator.onLine || !session?.access_token || !settings.syncEnabled) throw new Error('同步已中断，请重试。');
+      if (queue.length || Object.keys(conflicts).length) {
+        statusText = queue.length ? '仍有修改待上传' : '请先处理同步冲突';
+        return false;
+      }
+      const result = await refreshPair(true);
+      if (!result?.my_last_sync_at) throw new Error('无法确认同步时间，请重试。');
+      syncMeta.lastSyncAt = result.my_last_sync_at;
       saveLocal(syncMetaKey, syncMeta);
       if (!settings.notificationBaselineReady) {
         settings.notificationBaselineReady = true;
         saveLocal(settingsKey, settings);
       }
       if (localStorage.getItem(notifyGuardKey)) localStorage.removeItem(notifyGuardKey);
-      statusText = Object.keys(conflicts).length ? `发现 ${Object.keys(conflicts).length} 处冲突` : '已同步';
-      if (remoteAppliedThisSync) document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'cloud' } }));
+      statusText = '已同步';
     } catch (error) {
       lastError = userFacingCloudError(error);
       statusText = '同步失败';
     } finally {
       syncing = false;
+      if (remoteAppliedThisSync) document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'cloud' } }));
       renderCloudPanel();
     }
     return !lastError;
@@ -451,13 +580,13 @@
   function resolveConflict(key, choice) {
     const conflict = conflicts[key];
     if (!conflict) return;
+    delete conflicts[key];
     if (choice === 'remote') {
       applyRemoteRecord(key, conflict.remote, conflict.remoteVersion);
     } else {
       setMeta(key, conflict.remoteVersion, '');
       enqueueLocalChange(key, { force: true });
     }
-    delete conflicts[key];
     saveLocal(conflictsKey, conflicts);
     renderCloudPanel();
     syncNow({ manual: true });
@@ -468,14 +597,6 @@
     window.clearTimeout(syncTimer);
     syncTimer = window.setTimeout(() => syncNow(), 850);
   }
-  function cloudStatusLabel() {
-    if (!cloudEnabled) return '未配置';
-    if (!session?.access_token) return '本地模式';
-    if (!couple?.id) return '等待配对';
-    if (lastError) return '需要处理';
-    return syncing ? '同步中' : '双人云端已连接';
-  }
-
   function renderConflicts() {
     const items = Object.values(conflicts);
     if (!items.length) return '<p class="cloud-empty">没有待处理冲突。</p>';
@@ -487,167 +608,258 @@
     }).join('')}</div>`;
   }
 
+  const consent = '开启同步后，本机已有的记录和相册照片会上传到这个空间，双方都能查看。';
+
+  function accountLine() {
+    return `<div class="cloud-account"><span>${escapeHTML(session.user?.email || '已登录')}</span>
+      <button type="button" data-cloud-action="logout">退出</button></div>`;
+  }
+
+  function authForm(incoming) {
+    return `<form id="cloudAuthForm" class="cloud-auth-form">
+      <div class="cloud-form-intro">
+        <strong>${incoming ? '宝宝，来点菜吧' : signupMode ? '创建你的账号' : '欢迎回来'}</strong>
+        <small>${incoming ? '邀请已保留。用你自己的邮箱登录或注册，下一步确认加入。'
+          : '两人各用自己的邮箱。登录后可以创建空间，或用对方的邀请加入。'}</small>
+      </div>
+      <div class="cloud-fields">
+        <label class="field">邮箱<input id="cloudEmail" type="email" autocomplete="email" required value="${escapeHTML(authEmail)}" placeholder="你的邮箱"></label>
+        <label class="field">密码<input id="cloudPassword" type="password" autocomplete="${signupMode ? 'new-password' : 'current-password'}" ${signupMode ? 'minlength="8"' : ''} required placeholder="${signupMode ? '至少 8 位' : '你的密码'}"></label>
+      </div>
+      <div class="cloud-actions">
+        <button type="submit" class="primary-button">${signupMode ? '注册' : '登录'}${incoming ? '并继续' : ''}</button>
+        <button type="button" data-cloud-action="toggle-auth">${signupMode ? '已有账号，去登录' : '第一次来？注册'}</button>
+      </div></form>`;
+  }
+
+  function setupForm(incoming) {
+    const joining = incoming || enteringCode;
+    return `<div class="cloud-pair-card">
+      <strong>${joining ? '我来点菜' : '我来做饭'}</strong>
+      <small>${joining ? '加入后，你会看到自己的菜单，点好的菜会同步到对方的厨房。'
+        : '创建后会显示专属二维码，邀请对方用手机相机扫码加入。'}</small>
+      ${joining && !incoming ? `<label class="field">邀请链接或邀请码<input id="cloudInviteCode" autocomplete="off" placeholder="粘贴对方的邀请"></label>` : ''}
+      <small>${consent}</small>
+      <button class="primary-button" type="button" data-cloud-action="${joining ? 'join-couple' : 'create-couple'}">${joining ? '确认加入并同步' : '创建空间并同步'}</button>
+      <button type="button" data-cloud-action="${joining ? 'cancel-invite' : 'enter-code'}">${joining ? '取消加入' : '已有邀请？粘贴链接或邀请码'}</button>
+    </div>${accountLine()}`;
+  }
+
+  function invitationCard() {
+    if (couple.role !== 'owner' || joined()) return '';
+    if (invite && Date.parse(invite.expires) <= Date.now()) invite = null;
+    if (!invite) return `<div class="cloud-actions"><button type="button" class="primary-button" data-cloud-action="invite">生成邀请二维码</button></div>`;
+    return `<div class="cloud-invitation">
+      <div id="cloudQR" role="img" aria-label="双人空间的一次性邀请二维码"></div>
+      <div><strong>邀请宝宝来点菜</strong><p>用手机相机扫码，登录后确认加入。<br>限用一次，${pair.timeLabel(invite.expires)} 失效。</p>
+        <div class="cloud-actions"><button type="button" data-cloud-action="copy-link">复制邀请链接</button>
+          <button type="button" data-cloud-action="invite">重新生成</button></div>
+        <details><summary>查看邀请码</summary><code>${invite.token}</code></details>
+      </div></div>`;
+  }
+
+  function memberPanel() {
+    const chef = couple.role === 'owner';
+    const partnerState = joined() ? '已加入' : pairStatus ? '等待加入' : '待确认';
+    const syncActions = settings.syncEnabled
+      ? `<div class="cloud-actions"><button class="primary-button" type="button" data-cloud-action="sync">立即同步</button>
+        <label class="cloud-toggle"><input id="cloudAutoSync" type="checkbox" ${settings.autoSync !== false ? 'checked' : ''}> 自动同步</label>
+        <button type="button" data-cloud-action="disable-sync">暂停同步</button></div>`
+      : `<div class="cloud-consent"><small>${consent}</small><button class="primary-button" type="button" data-cloud-action="enable-sync">确认并开启双向同步</button></div>`;
+    return `${invitationCard()}
+      <div class="pair-log">
+        <div><strong>${escapeHTML(couple.name)}</strong><button type="button" data-cloud-action="refresh-pair">刷新状态</button></div>
+        <div><span>我 · ${chef ? '主厨' : '专属食客'}</span><span>最近同步　${pair.timeLabel(pairStatus?.my_last_sync_at || syncMeta.lastSyncAt)}</span></div>
+        <div><span>对方 · ${chef ? '专属食客' : '主厨'}</span><span id="partnerSync">${partnerState}${joined() ? '　' + (pairStatus.partner_last_sync_at ? '最近同步 ' + pair.timeLabel(pairStatus.partner_last_sync_at) : '尚未同步') : ''}</span></div>
+      </div>
+      <div class="cloud-actions"><button class="primary-button" type="button" data-cloud-action="open-life">${chef ? '进入我的厨房' : '打开我的菜单'}</button></div>
+      ${syncActions}
+      ${queue.length ? `<small>还有 ${queue.length} 项待上传</small>` : ''}
+      ${Object.keys(conflicts).length ? `<div class="cloud-conflicts"><h3>选择要保留的记录</h3>${renderConflicts()}</div>` : ''}
+      ${accountLine()}`;
+  }
+
   function renderCloudPanel() {
     const body = $('#cloudBody');
     if (!body) return;
+    const logged = Boolean(session?.access_token);
+    const active = logged && couple?.id && (!couple.userId || couple.userId === session.user.id);
+    const incoming = pair.pending();
     const badge = $('#cloudStatusBadge');
-    if (badge) {
-      badge.textContent = cloudStatusLabel();
-      badge.dataset.state = cloudEnabled ? (couple?.id ? 'connected' : 'local') : 'disabled';
+    badge.textContent = !cloudEnabled ? '本地模式' : !logged ? '未登录' : checkingAccount ? '正在确认'
+      : lookupFailed ? '待确认' : !active ? '待配对' : pairError || !navigator.onLine ? '状态待刷新'
+      : joined() ? '已配对' : pairStatus ? '等待对方加入' : '正在确认';
+    badge.dataset.state = joined() && !pairError && navigator.onLine ? 'connected' : 'local';
+    pair.updateViews(active ? couple.role : '', pairStatus ? joined() : null, logged, incoming);
+    const authState = `auth-${signupMode}-${Boolean(incoming)}`;
+    let notice = '';
+    if (incoming === 'invalid') notice = '邀请链接不完整，请重新扫码或粘贴邀请码。';
+    else if (incoming && active) notice = '当前账号已有空间，不能重复加入。';
+    const markup = !cloudEnabled ? '<p>暂时无法连接双人空间。</p>'
+      : !logged ? authForm(incoming && !notice)
+      : checkingAccount ? '<p>正在确认你的身份…</p>'
+      : lookupFailed && !active ? '<button type="button" data-cloud-action="retry-account">重新确认身份</button>' + accountLine()
+      : active ? memberPanel() : setupForm(incoming && !notice);
+    // Keep input focus and password-manager values through background updates.
+    const key = !logged ? authState + notice : markup + notice;
+    if (body._markup !== key) {
+      body._markup = key;
+      body.innerHTML = (notice ? `<div class="cloud-actions">${notice}<button data-cloud-action="cancel-invite" type="button">关闭邀请</button></div>` : '')
+        + markup + '<p class="cloud-feedback" id="cloudFeedback" role="status"></p>';
+      if ($('#cloudQR') && invite) pair.drawCode($('#cloudQR'), invite.token);
     }
-    if (session?.access_token && couple?.id) {
-      const feedback = $('.cloud-feedback', body);
-      if (feedback) feedback.textContent = lastError || statusText || '';
-    }
-    if (!cloudEnabled) {
-      if (body.dataset.renderState === 'disabled') return;
-      body.dataset.renderState = 'disabled';
-      body.innerHTML = `<div class="cloud-setup"><strong>Cloud Couple Mode 尚未启用</strong><p>当前仍是 Local Mode。要启用安全的双人同步，需要先配置 Supabase Project URL 和公开 anon key，并执行项目内的 SQL 权限脚本。</p><ol><li>打开 <code>supabase/schema.sql</code>，在 Supabase SQL Editor 执行。</li><li>在 <code>cloud-config.js</code> 填写 URL 和 anon key。</li><li>重新打开 OURS，登录并创建或加入双人空间。</li></ol><small>不要把 service_role key、数据库密码或真实暗号写进前端。</small></div>`;
-      return;
-    }
-    if (!session?.access_token) {
-      const state = `auth:${registrationHint}:${lastError}`;
-      if (body.dataset.renderState === state) return;
-      body.dataset.renderState = state;
-      body.innerHTML = `<form class="cloud-auth-form" id="cloudAuthForm"><div class="cloud-form-intro"><strong>登录后，才会访问私人云端数据</strong><small>未登录时，页面不会预加载任何远程记录或照片。</small></div><div class="cloud-fields"><label class="field">邮箱<input id="cloudEmail" type="email" autocomplete="email" required placeholder="you@example.com" /></label><label class="field">密码<input id="cloudPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="至少 8 位" /></label><label class="field">昵称（创建账号时）<input id="cloudDisplayName" maxlength="30" placeholder="可选" /></label></div><div class="cloud-actions"><button class="primary-button" type="button" data-cloud-action="login">登录</button><button class="text-button" type="button" data-cloud-action="signup">创建账号</button></div><p class="cloud-feedback" id="cloudFeedback" role="status">${escapeHTML(lastError || registrationHint || '')}</p></form>`;
-      return;
-    }
-    if (!couple?.id) {
-      const state = `pair:${session.user?.email || ''}:${registrationHint}:${lastError}`;
-      if (body.dataset.renderState === state) return;
-      body.dataset.renderState = state;
-      body.innerHTML = `<div class="cloud-account"><div><span>已登录</span><strong>${escapeHTML(session.user?.email || 'OURS 用户')}</strong></div><button type="button" data-cloud-action="logout">退出</button></div><div class="cloud-pair-grid"><form class="cloud-pair-card" id="cloudCreateCoupleForm"><strong>创建双人空间</strong><small>创建后会生成一次性邀请码。</small><label class="field">空间名称<input id="cloudCoupleName" maxlength="40" placeholder="我们的双人空间" /></label><button class="primary-button" type="button" data-cloud-action="create-couple">创建空间</button></form><form class="cloud-pair-card" id="cloudJoinCoupleForm"><strong>加入对方的空间</strong><small>粘贴对方生成的一次性邀请码。</small><label class="field">邀请码<input id="cloudInviteCode" required placeholder="输入邀请码" /></label><button class="primary-button" type="button" data-cloud-action="join-couple">加入空间</button></form></div><p class="cloud-feedback" id="cloudFeedback" role="status">${escapeHTML(lastError || registrationHint || '')}</p>`;
-      return;
-    }
-    const queued = queue.length;
-    const conflictCount = Object.keys(conflicts).length;
-    const lastSync = syncMeta.lastSyncAt ? new Date(syncMeta.lastSyncAt).toLocaleString('zh-CN') : '尚未同步';
-    const state = `couple:${couple.id}:${couple.name || ''}:${session.user?.email || ''}:${queued}:${conflictCount}:${syncMeta.lastSyncAt || ''}:${lastError}:${settings.autoSync}:${settings.syncEnabled}:${registrationHint}`;
-    if (body.dataset.renderState === state) return;
-    body.dataset.renderState = state;
-    const syncActions = settings.syncEnabled
-      ? `<div class="cloud-actions cloud-actions-wide"><button class="primary-button" type="button" data-cloud-action="sync">立即同步</button><button type="button" data-cloud-action="invite">生成邀请码</button><label class="cloud-toggle"><input id="cloudAutoSync" type="checkbox" ${settings.autoSync !== false ? 'checked' : ''} />自动同步</label><button type="button" data-cloud-action="disable-sync">暂停同步</button></div>`
-      : `<div class="cloud-consent"><div><span>PRIVATE BY DEFAULT</span><strong>先确认，再同步</strong><small>开启后会读取云端私人内容，并把本机已有的记录与相册照片上传到这个双人空间。只有你们两位成员可以访问。</small></div><button class="primary-button" type="button" data-cloud-action="enable-sync">确认并开启双向同步</button></div>`;
-    body.innerHTML = `<div class="cloud-account"><div><span>双人空间</span><strong>${escapeHTML(couple.name || '我们的双人空间')}</strong><small>${escapeHTML(session.user?.email || '')}</small></div><button type="button" data-cloud-action="logout">退出</button></div><div class="cloud-stats"><div><span>待上传修改</span><strong>${queued}</strong></div><div><span>待处理冲突</span><strong>${conflictCount}</strong></div><div><span>最近同步</span><strong>${escapeHTML(lastSync)}</strong></div></div>${syncActions}<p class="cloud-feedback" role="status">${escapeHTML(lastError || statusText || '')}</p><p class="cloud-invite-result" id="cloudInviteResult">${escapeHTML(registrationHint || '')}</p><div class="cloud-conflicts"><h3>冲突与选择</h3>${renderConflicts()}</div><div class="cloud-footnote">云端仅保存你已经登录授权的内容。退出账号不会自动删除本地数据；删除云端空间需要在账户设置中显式操作。</div>`;
+    const feedback = $('#cloudFeedback');
+    feedback.textContent = lastError || pairError || registrationHint ||
+      (active ? syncing ? '正在同步…' : !settings.syncEnabled ? '同步已暂停' : statusText : '');
+    body.querySelectorAll('button').forEach(button => { button.disabled = busy || syncing; });
+    body.setAttribute('aria-busy', String(busy || syncing));
+  }
+
+  function enableSync() {
+    settings.syncEnabled = true;
+    settings.autoSync = true;
+    settings.notificationBaselineReady = false;
+    saveLocal(settingsKey, settings);
+    return syncNow({ manual: true });
   }
 
   async function handleCloudAction(action, button) {
-    lastError = '';
-    const feedback = $('#cloudFeedback');
+    if (busy || syncing) return;
+    busy = true;
+    lastError = registrationHint = '';
+    authEmail = $('#cloudEmail')?.value.trim() || authEmail;
+    const password = $('#cloudPassword')?.value;
+    renderCloudPanel();
     try {
-      if (action === 'login') {
-        const email = $('#cloudEmail').value.trim();
-        const password = $('#cloudPassword').value;
-        if (!email || !password) throw new Error('请填写邮箱和密码。');
-        await signIn(email, password);
-        if (couple?.id) await syncNow({ manual: true });
+      if (action === 'toggle-auth') { signupMode = !signupMode; return; }
+      if (action === 'auth') {
+        if (signupMode) {
+          await signUp(authEmail, password, '');
+          signupMode = false;
+        } else {
+          await signIn(authEmail, password);
+        }
+        if (couple && settings.syncEnabled) await syncNow({ manual: true });
         return;
       }
-      if (action === 'signup') {
-        const email = $('#cloudEmail').value.trim();
-        const password = $('#cloudPassword').value;
-        if (!email || password.length < 8) throw new Error('请填写邮箱和至少 8 位密码。');
-        await signUp(email, password, $('#cloudDisplayName').value.trim());
+      if (action === 'retry-account') return await restoreCloudSession();
+      if (action === 'logout') return await signOut();
+      if (action === 'enter-code') { enteringCode = true; return; }
+      if (action === 'cancel-invite') { enteringCode = false; pair.forget(); return; }
+      if (action === 'create-couple' || action === 'join-couple') {
+        if (action === 'create-couple') {
+          await createCouple();
+          try { await createInvite(); }
+          catch { registrationHint = '空间已创建，请再点一次生成邀请。'; }
+        } else {
+          const code = pair.pending() || $('#cloudInviteCode')?.value;
+          await acceptInvite(code);
+        }
+        await refreshPair();
+        await enableSync();
         return;
       }
-      if (action === 'logout') { await signOut(); return; }
-      if (action === 'create-couple') {
-        await createCouple($('#cloudCoupleName')?.value.trim());
-        statusText = '双人空间已创建，等待开启双向同步';
-        renderCloudPanel();
-        return;
-      }
-      if (action === 'join-couple') {
-        await acceptInvite($('#cloudInviteCode')?.value);
-        statusText = '已加入双人空间，等待开启双向同步';
-        renderCloudPanel();
-        return;
-      }
-      if (action === 'enable-sync') {
-        settings.syncEnabled = true;
-        settings.autoSync = true;
-        settings.notificationBaselineReady = false;
-        saveLocal(settingsKey, settings);
-        statusText = '正在开启双向同步…';
-        scanLocalChanges();
-        await syncNow({ manual: true });
-        return;
-      }
+      if (action === 'enable-sync') return await enableSync();
       if (action === 'disable-sync') {
         settings.syncEnabled = false;
         saveLocal(settingsKey, settings);
         window.clearTimeout(syncTimer);
-        statusText = '双向同步已暂停';
-        renderCloudPanel();
         return;
       }
-      if (action === 'invite') {
-        const code = await createInvite();
-        const result = $('#cloudInviteResult');
-        if (result) result.textContent = `一次性邀请码：${code}`;
+      if (action === 'refresh-pair') {
+        if (lookupFailed) await restoreCloudSession();
+        else await refreshPair();
         return;
       }
-      if (action === 'sync') { await syncNow({ manual: true }); return; }
-      const resolve = button.dataset.cloudResolve;
-      if (resolve) { resolveConflict(button.dataset.cloudKey, resolve); return; }
+      if (action === 'invite') { await createInvite(); return; }
+      if (action === 'copy-link' && invite) {
+        try {
+          await navigator.clipboard.writeText(pair.inviteUrl(invite.token));
+          registrationHint = '已复制邀请链接，只发给对方即可。';
+        } catch {
+          registrationHint = '无法自动复制，请展开邀请码长按复制。';
+          $('.cloud-invitation details').open = true;
+        }
+        return;
+      }
+      if (action === 'open-life') { window.OURS_APP_SHELL.navigate('life'); return; }
+      if (action === 'sync') return await syncNow({ manual: true });
+      if (action === 'resolve') resolveConflict(button.dataset.cloudKey, button.dataset.cloudResolve);
     } catch (error) {
       lastError = userFacingCloudError(error);
-      if (feedback) feedback.textContent = lastError;
+      if (/INVITE_INVALID_OR_EXPIRED/.test(error.message)) { pair.forget(); enteringCode = true; }
+      if (/COUPLE_FULL/.test(error.message) && couple) await refreshPair();
+    } finally {
+      busy = false;
       renderCloudPanel();
     }
   }
 
-  function bindCloudPanel() {
-    const root = $('#cloudSync');
-    if (!root) return;
-    root.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-cloud-action], [data-cloud-resolve]');
-      if (!button) return;
-      const action = button.dataset.cloudAction || 'resolve';
-      button.disabled = true;
-      handleCloudAction(action, button).finally(() => { button.disabled = false; });
+  function buildCloudPanel() {
+    const view = $('[data-app-view="us"]');
+    const root = document.createElement('section');
+    root.className = 'app-module-section cloud-sync';
+    root.id = 'cloudSync';
+    root.innerHTML = `<header class="app-module-heading"><h2>双人空间</h2>
+      <span class="cloud-status" id="cloudStatusBadge" role="status"></span></header><div class="cloud-body" id="cloudBody"></div>`;
+    view.prepend(root);
+    root.addEventListener('submit', event => {
+      event.preventDefault();
+      handleCloudAction('auth');
     });
-    root.addEventListener('change', (event) => {
+    root.addEventListener('click', event => {
+      const button = event.target.closest('[data-cloud-action], [data-cloud-resolve]');
+      if (button) handleCloudAction(button.dataset.cloudAction || 'resolve', button);
+    });
+    root.addEventListener('change', event => {
       if (event.target.id !== 'cloudAutoSync') return;
       settings.autoSync = event.target.checked;
       saveLocal(settingsKey, settings);
       if (settings.autoSync) scheduleSync();
     });
-  }
-
-  function buildCloudPanel() {
-    const usView = $('[data-app-view="us"]');
-    if (!usView || $('#cloudSync')) return;
-    const section = document.createElement('section');
-    section.className = 'app-module-section cloud-sync';
-    section.id = 'cloudSync';
-    section.innerHTML = `<header class="app-module-heading"><div><span>Cloud couple mode</span><h2>双人云端空间</h2></div><span class="cloud-status" id="cloudStatusBadge">尚未配置</span></header><div class="cloud-body" id="cloudBody"></div>`;
-    const footer = $('.app-site-footer', usView);
-    usView.insertBefore(section, footer || null);
-    bindCloudPanel();
     renderCloudPanel();
   }
 
   async function restoreCloudSession() {
     if (!cloudEnabled || !session?.access_token) return;
-    if (session.expires_at && session.expires_at < Math.floor(Date.now() / 1000) + 30) await refreshSession();
-    if (!session?.access_token) return;
-    try { await loadCouple(); } catch (error) { lastError = error.message; }
-    renderCloudPanel();
-    emitCloudSessionChanged();
-    if (couple?.id && settings.syncEnabled && settings.autoSync !== false) window.setTimeout(() => syncNow(), 500);
+    try {
+      await loadCouple();
+    } catch (error) {
+      lastError = userFacingCloudError(error);
+    } finally {
+      checkingAccount = false;
+      renderCloudPanel();
+      emitCloudSessionChanged();
+    }
+    if (!lastError && couple?.id && settings.syncEnabled && settings.autoSync !== false) scheduleSync();
   }
 
-  document.addEventListener('ours:data-changed', (event) => {
+  document.addEventListener('ours:invite-received', renderCloudPanel);
+  document.addEventListener('ours:route-changed', event => {
+    if (event.detail.route === 'us' && !busy) refreshPair();
+    renderCloudPanel();
+  });
+  document.addEventListener('ours:data-changed', event => {
+    renderCloudPanel();
     if (event.detail?.source === 'cloud' || !session?.access_token || !couple?.id || !settings.syncEnabled || applyingRemote) return;
     scanLocalChanges();
-    renderCloudPanel();
     scheduleSync();
   });
-  window.addEventListener('online', () => { statusText = '网络已恢复'; scheduleSync(); renderCloudPanel(); });
+  function resume() {
+    if (document.hidden || busy || syncing || !navigator.onLine || !session?.access_token) return;
+    if (lookupFailed) return restoreCloudSession();
+    if (!couple?.id) return;
+    if (settings.syncEnabled && settings.autoSync) syncNow();
+    else refreshPair();
+  }
+  window.addEventListener('online', resume);
   window.addEventListener('offline', () => { statusText = '当前离线，修改已留在本机'; renderCloudPanel(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && settings.syncEnabled && session?.access_token && couple?.id) syncNow(); });
-  window.setInterval(() => { if (settings.autoSync && settings.syncEnabled && session?.access_token && couple?.id && navigator.onLine) syncNow(); }, 60000);
+  document.addEventListener('visibilitychange', resume);
+  window.setInterval(resume, 60000);
+  window.setInterval(() => {
+    if (document.hidden || !navigator.onLine || busy || syncing || window.OURS_APP_SHELL.currentRoute() !== 'us') return;
+    if (couple?.id && (!joined() || !pairStatus?.partner_last_sync_at || pairError)) refreshPair();
+  }, 6000);
 
   buildCloudPanel();
   restoreCloudSession();
@@ -657,7 +869,7 @@
     getAuth: () => ({
       configured: cloudEnabled,
       authenticated: Boolean(session?.access_token),
-      paired: Boolean(couple?.id),
+      paired: joined(),
       user: session?.user || null,
       couple: couple || null,
       syncEnabled: Boolean(settings.syncEnabled),

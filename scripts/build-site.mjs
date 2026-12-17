@@ -16,7 +16,8 @@ const cssFiles = [
 const jsFiles = [
   'config.js', 'cloud-config.js', 'menu-extra.js', 'store.js', 'profile.js', 'app.js',
   'features.js', 'second-pass.js', 'third-pass.js', 'life-tools.js', 'liquid-dock.js',
-  'app-shell.js', 'relationship-log.js', 'together-plus.js', 'cloud-sync.js', 'notification-center.js',
+  'app-shell.js', 'relationship-log.js', 'together-plus.js', 'node_modules/qrcode-generator/dist/qrcode.js',
+  'pairing.js', 'cloud-sync.js', 'notification-center.js',
 ];
 
 fs.rmSync(outDir, { recursive: true, force: true });

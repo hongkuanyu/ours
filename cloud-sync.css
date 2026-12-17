@@ -1,40 +1,69 @@
-/* OURS optional Cloud Couple Mode */
-.cloud-sync { gap: 18px; }
-.cloud-status { display: inline-flex; min-height: 28px; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--wine); background: rgba(255,255,255,.42); font-size: 10px; }
-.cloud-status[data-state="connected"] { color: #4f6758; border-color: rgba(95,123,104,.25); background: rgba(141,160,147,.16); }
-.cloud-status[data-state="disabled"] { color: var(--muted); }
-.cloud-body { display: grid; gap: 14px; }
-.cloud-setup, .cloud-pair-card, .cloud-auth-form { padding: 18px; border: 1px solid var(--line); border-radius: 22px; background: rgba(255,255,255,.43); }
-.cloud-setup strong, .cloud-pair-card strong, .cloud-form-intro strong { color: var(--ink-text); font-family: var(--serif); font-size: 24px; font-weight: 400; }
-.cloud-setup p, .cloud-setup li, .cloud-pair-card small, .cloud-form-intro small, .cloud-footnote { color: var(--cream-soft); font-size: 12px; line-height: 1.7; }
-.cloud-setup ol { margin: 14px 0; padding-left: 21px; }
-.cloud-setup code { padding: 2px 5px; border-radius: 5px; color: var(--wine); background: rgba(114,47,66,.07); font-size: 11px; }
-.cloud-setup > small { display: block; margin-top: 12px; color: var(--muted); font-size: 10px; }
-.cloud-auth-form, .cloud-form-intro { display: grid; gap: 13px; }
-.cloud-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
-.cloud-fields .field:last-child { grid-column: 1 / -1; }
-.cloud-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cloud-actions button, .cloud-account button, .cloud-pair-card button, .cloud-conflict button { min-height: 42px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--wine); background: rgba(255,255,255,.38); font-size: 11px; }
-.cloud-actions .primary-button, .cloud-pair-card .primary-button { color: var(--paper); border-color: var(--wine); background: var(--wine); }
-.cloud-consent { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px; border: 1px solid rgba(114,47,66,.22); border-radius: 20px; background: linear-gradient(135deg,rgba(114,47,66,.08),rgba(255,255,255,.45)); }
-.cloud-consent div { display: grid; gap: 4px; }
-.cloud-consent span { color: var(--wine); font-size: 9px; letter-spacing: .14em; }
-.cloud-consent strong { color: var(--ink-text); font-family: var(--serif); font-size: 23px; font-weight: 400; }
-.cloud-consent small { max-width: 580px; color: var(--cream-soft); font-size: 11px; line-height: 1.65; }
-.cloud-actions-wide { padding: 12px; border: 1px solid var(--line); border-radius: 18px; background: rgba(255,255,255,.3); }
-.cloud-actions-wide .cloud-toggle { margin-left: auto; color: var(--muted); font-size: 11px; }
-.cloud-account { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.cloud-account span { display: block; color: var(--muted); font-size: 9px; }
-.cloud-account strong { display: block; margin-top: 4px; color: var(--ink-text); font-family: var(--serif); font-size: 23px; font-weight: 400; }
-.cloud-account small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
-.cloud-pair-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.cloud-pair-card { display: grid; gap: 12px; }
-.cloud-feedback { min-height: 20px; margin: 0; color: var(--wine); font-size: 11px; line-height: 1.6; }
-.cloud-invite-result { margin: 0; color: var(--wine); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
-.cloud-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
-.cloud-stats > div { padding: 14px; border: 1px solid var(--line); border-radius: 17px; background: rgba(255,255,255,.34); }
-.cloud-stats span { display: block; color: var(--muted); font-size: 9px; }
-.cloud-stats strong { display: block; margin-top: 5px; color: var(--ink-text); font-family: var(--serif); font-size: 23px; font-weight: 400; }
+/* An invitation at the top of 我们, and a short menu on 今天. */
+.cloud-sync { gap: 16px; grid-template-columns: minmax(0,1fr); scroll-margin-top: calc(var(--app-topbar) + 14px); }
+.cloud-sync .app-module-heading { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 14px; }
+.cloud-sync .app-module-heading h2 { font-size: clamp(24px, 4vw, 36px); line-height: 1.3; }
+.cloud-status { color: var(--app-wine); font-size: 13px; }
+.cloud-status[data-state="connected"] { color: #41664e; }
+.cloud-status[data-state="connected"]::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.cloud-body, .cloud-pair-card, .cloud-auth-form, .cloud-form-intro, .pair-log { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.cloud-form-intro { gap: 6px; }
+.cloud-body { overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.cloud-body strong { color: var(--app-ink); font-family: var(--serif); font-weight: 500; font-size: 22px; }
+.cloud-body small, .cloud-body .field, .cloud-invitation p, .cloud-account span { color: var(--app-ink-soft); font-size: 13px; line-height: 1.7; }
+.cloud-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cloud-body .field input::placeholder { color: #78686d; opacity: 1; }
+.cloud-body .field input { display: block; min-width: 0; width: 100%; min-height: 48px; margin-top: 5px; padding: 10px 14px; color: var(--app-ink); background: white; border-radius: 14px; border: 1px solid var(--app-line-strong); font-size: 16px; letter-spacing: normal; }
+.cloud-actions, .cloud-account, .cloud-consent { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cloud-account { justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--app-line); }
+.cloud-body button, .cloud-body .cloud-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px; min-height: 44px; border: 1px solid var(--app-line-strong); border-radius: 24px; background: transparent; color: var(--app-wine); font-size: 14px; line-height: 1.4; }
+.cloud-body .primary-button { color: #fffaf5; background: var(--app-wine); border-color: var(--app-wine); }
+.cloud-body button:disabled { opacity: .65; cursor: wait; }
+.cloud-body .cloud-toggle, .pair-log button { border: 0; padding-inline: 2px; }
+.cloud-toggle input { width: 17px; height: 17px; accent-color: var(--app-wine); }
+.cloud-invitation { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 20px; padding: 20px 10px; color: var(--app-wine); background: #f6eee7; border-radius: 20px; text-align: center; }
+.cloud-invitation .cloud-actions { justify-content: center; gap: 6px; }
+.cloud-invitation .cloud-actions button { font-size: 13px; padding-inline: 12px; }
+.cloud-invitation > div { min-width: 0; }
+.cloud-invitation p { margin: 6px 0 12px; }
+.cloud-invitation summary { font-size: 13px; padding-top: 10px; cursor: pointer; }
+.cloud-invitation code { display: block; user-select: all; font-size: 13px; max-width: 28ch; margin: 4px auto; }
+#cloudQR { flex: 0 1 212px; max-width: 100%; }
+#cloudQR svg { width: 100%; height: auto; display: block; border-radius: 12px; shape-rendering: crispEdges; }
+.pair-log { gap: 0; }
+.pair-log > div { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; column-gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--app-line); }
+.pair-log > div:first-child { padding-top: 0; }
+.pair-log > div > span:last-child { font-variant-numeric: tabular-nums; color: var(--app-ink-soft); font-size: 13px; }
+.cloud-feedback { margin: 0; color: var(--app-wine); font-size: 14px; }
+.cloud-feedback:empty { display: none; }
+.our-table { margin-bottom: 16px; }
+.our-table button { width: 100%; display: grid; gap: 4px 12px; grid-template-columns: minmax(0,1fr) auto; align-items: center; text-align: left; border-radius: 18px; padding: 15px 18px; color: #fffaf5; background: var(--app-wine); }
+.our-table span { font: 22px/1.35 var(--serif); }
+.our-table b, .our-table small { font-size: 13px; font-weight: 400; }
+.our-table small { grid-column: 1/-1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-table-role="local"] .our-table button { padding: 8px 0 14px; border-radius: 0; color: var(--app-wine); background: none; border-bottom: 1px solid var(--app-line); }
+[data-table-role="local"] .our-table span { font-size: 17px; }
+.app-page-intro-copy .table-order { white-space: pre-line; overflow-wrap: anywhere; }
+[data-table-role="guest"] #menu .menu-heading,
+[data-table-role="chef"] #menu .menu-heading,
+[data-table-role="guest"] #menu #addCustomDish,
+[data-table-role="guest"] #menu #herPick,
+[data-table-role="chef"] #menu #herPick,
+[data-table-role="chef"] #menu #addCustomDish { display: none; }
+[data-table-role="guest"] #menu, [data-table-role="chef"] #menu { scroll-margin-top: calc(var(--app-topbar) + 12px); }
+[data-table-role] #menu .menu-filters button:not(.is-active) { color: #e0cfc6; }
+[data-table-role] #menu .menu-toolbar { gap: 12px; }
+[data-table-role] #menu .dish-desc { color: #d5c6c0; }
+[data-table-role] #menu .dish-foot small { color: #d5c6c0; }
+.app-view--us .app-page-intro-copy { display: none; }
+.app-view--us .app-page-intro { display: block; padding: 14px; }
+.app-view--us .app-page-intro-actions { max-width: none; justify-content: flex-start; }
+.table-recipes { display: flex; gap: 8px; flex-wrap: wrap; }
+.table-recipes button { background: none; border: 0; padding: 6px 0; min-height: 44px; color: #ffe0ab; font-size: 14px; text-align: left; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 4px; }
+[data-table-role="chef"] .app-view--life .app-page-intro { background: #42242d; }
+[data-table-role="chef"] .app-view--life .app-page-intro-copy > * { color: #fff9ec; }
+[data-table-role="chef"] .app-view--life .app-page-intro-actions button { color: #fff9ec; border-color: #c3a99c; background: transparent; }
+[data-table-role="chef"] .app-view--life .app-page-intro-actions .is-primary { color: var(--app-wine); background: #fff9ec; }
+.cloud-body :focus-visible, .our-table button:focus-visible { outline: 3px solid #aa7257; outline-offset: 3px; }
 .cloud-conflicts { display: grid; gap: 9px; }
 .cloud-conflicts h3 { margin: 4px 0; color: var(--ink-text); font-family: var(--serif); font-size: 24px; font-weight: 400; }
 .cloud-empty { padding: 14px; border: 1px dashed var(--line); border-radius: 16px; color: var(--muted); font-size: 11px; }
@@ -42,12 +71,13 @@
 .cloud-conflict { display: grid; gap: 8px; padding: 13px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.36); }
 .cloud-conflict strong { color: var(--ink-text); font-size: 13px; }
 .cloud-conflict small { margin-left: 7px; color: var(--muted); font-size: 9px; }
-.cloud-conflict p { margin: 0; color: var(--cream-soft); font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
-.cloud-conflict div:last-child { display: flex; gap: 6px; }
-.cloud-footnote { padding-top: 4px; color: var(--muted); font-size: 10px; }
+.cloud-conflict p { margin: 0; color: var(--app-ink-soft); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.cloud-conflict div:last-child { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 600px) {
-  .cloud-fields, .cloud-pair-grid, .cloud-stats { grid-template-columns: 1fr; }
-  .cloud-actions-wide, .cloud-consent { align-items: stretch; flex-direction: column; }
-  .cloud-actions-wide button, .cloud-actions-wide .cloud-toggle, .cloud-consent button { width: 100%; margin: 0; min-height: 44px; }
-  .cloud-toggle { display: flex; align-items: center; justify-content: center; }
+  .cloud-fields { grid-template-columns: minmax(0,1fr); }
+  .cloud-sync .cloud-auth-form .cloud-actions > *, .cloud-consent button { width: 100%; }
+  .cloud-invitation { gap: 12px; }
+  .cloud-account span { flex: 1; min-width: 0; }
+  .cloud-body .primary-button { min-height: 46px; }
+  .pair-log > div > span:last-child { width: 100%; }
 }
