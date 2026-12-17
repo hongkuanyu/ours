@@ -368,7 +368,58 @@
     localRecordKeys.forEach((key) => enqueueLocalChange(key));
   }
 
-  async function flushQueue() {
+  // Merge independent moments using their last acknowledged snapshot as the base.
+  // Do not pick a winner when both members changed the same field.
+  function mergeRows(base, local, remote, fields = true) {
+    const valid = rows => Array.isArray(rows) && rows.every(r=>typeof r?.id==='string' && r.id)
+      && new Set(rows.map(r=>r.id)).size === rows.length;
+    if (![base,local,remote].every(valid)) return null;
+    const byId = rows => new Map(rows.map(item=>[item.id,item]));
+    const [before, mine, theirs] = [base,local,remote].map(byId);
+    const equal = (a,b) => canonical(a) === canonical(b);
+    const result = [];
+    for (const id of new Set([...theirs.keys(),...mine.keys()])) {
+      const a=mine.get(id), b=theirs.get(id), old=before.get(id);
+      let value;
+      if (equal(a,b) || equal(b,old)) value=a;
+      else if (equal(a,old)) value=b;
+      else {
+        if (!fields || !a || !b || !old || a.deleted || b.deleted) return null;
+        value={};
+        for (const k of new Set([...Object.keys(a),...Object.keys(b)])) {
+          if (k==='__proto__') return null;
+          if (equal(a[k],b[k]) || equal(old[k],b[k])) value[k]=a[k];
+          else if (equal(old[k],a[k])) value[k]=b[k];
+          else if (k==='updatedAt') value[k]=[a[k],b[k]].sort().pop();
+          else if (k==='comments') {
+            value[k]=mergeRows(old[k]||[],a[k],b[k],false);
+            if (!value[k]) return null;
+          } else return null;
+        }
+      }
+      if (value) result.push(value);
+    }
+    return result;
+  }
+
+  function mergeTime(item,row) {
+    if (item.key !== 'ours-memories-v1') return false;
+    const meta=getMeta(item.key);
+    if (meta.version && !meta.raw) return false;
+    const local=JSON.parse(currentRaw(item.key)||'[]');
+    const merged=mergeRows(JSON.parse(meta.raw||'[]'),local,row.payload);
+    if (!merged) return false;
+    const same=canonical(merged)===canonical(row.payload);
+    const raw=JSON.stringify(same?row.payload:merged);
+    if(!store.setJSON(item.key, JSON.parse(raw))) throw new Error('空间不足，未合并时光。');
+    removeQueueKey(item.key);
+    setMeta(item.key,row.version,JSON.stringify(row.payload));
+    if (!same) enqueueLocalChange(item.key);
+    remoteAppliedThisSync=true;
+    return true;
+  }
+
+  async function flushQueue(retryMerge = true) {
     if (!session?.access_token || !couple?.id || !navigator.onLine) return;
     const pending = queue.slice();
     for (const item of pending) {
@@ -387,6 +438,7 @@
         // A second edit may have arrived while this request was in flight.
         enqueueLocalChange(item.key);
       } else if (row?.status === 'conflict') {
+        if (mergeTime(item,row)) continue;
         conflicts[item.key] = {
           key: item.key,
           local: item.payload,
@@ -401,6 +453,7 @@
         throw new Error('云端未确认收到记录，请重试。');
       }
     }
+    if (retryMerge && queue.length) await flushQueue(false);
   }
 
   function applyRemoteRecord(key, payload, version) {
@@ -454,6 +507,7 @@
         return;
       }
       if (localChanged && Number(row.version) > meta.version) {
+        if (!conflicts[row.record_key] && mergeTime({key:row.record_key},row)) return;
         conflicts[row.record_key] = {
           key: row.record_key,
           local: JSON.parse(localRaw),
@@ -512,15 +566,31 @@
     const remoteMap = new Map(remotePhotos.map((photo) => [photo.id, photo]));
     const localPhotos = await store.listPhotos();
     const localMap = new Map(localPhotos.map((photo) => [photo.id, photo.blob]));
-    for (const [photoId, blob] of localMap) {
-      if (!remoteMap.has(photoId)) await uploadPhoto(photoId, blob);
-    }
-    for (const [photoId, photo] of remoteMap) {
-      if (!localMap.has(photoId)) {
-        await downloadPhoto(photo);
-        remoteAppliedThisSync = true;
+    // Orphaned files from an older edit must not be copied back to either phone.
+    const referenced = new Set();
+    const collect = value => {
+      if (!value || typeof value !== 'object') return;
+      if (value.photoId) referenced.add(value.photoId);
+      if (Array.isArray(value.photoIds)) value.photoIds.forEach(id=>referenced.add(id));
+      Object.values(value).forEach(collect);
+    };
+    for (const key of ['ours-profile-v1','ours-memories-v1','ours-cooking-v1']) collect(store.getJSON(key,null));
+    const tasks = [...referenced].filter(id=>!remoteMap.has(id)||!localMap.has(id));
+    for (const [i,id] of tasks.entries()) {
+      const local=localMap.get(id);
+      const remote=remoteMap.get(id);
+      if (!local && !remote) throw new Error('部分照片在本机和云端均未找到，请从另一台设备同步。');
+      reportSync(`${local?'上传':'下载'}照片 ${i+1}/${tasks.length}`);
+      if(local) await uploadPhoto(id,local);
+      else {
+        await downloadPhoto(remote);
+        remoteAppliedThisSync=true;
       }
     }
+  }
+
+  function reportSync(detail='') {
+    document.dispatchEvent(new CustomEvent('ours:sync-progress',{detail}));
   }
 
   async function syncNow({ manual = false } = {}) {
@@ -544,9 +614,12 @@
     syncing = true;
     remoteAppliedThisSync = false;
     statusText = '正在同步…';
+    reportSync();
     lastError = '';
     renderCloudPanel();
     try {
+      syncMeta.syncIncomplete = true;
+      saveLocal(syncMetaKey, syncMeta);
       scanLocalChanges();
       await flushQueue();
       await pullRecords();
@@ -558,6 +631,7 @@
       }
       const result = await refreshPair(true);
       if (!result?.my_last_sync_at) throw new Error('无法确认同步时间，请重试。');
+      syncMeta.syncIncomplete = false;
       syncMeta.lastSyncAt = result.my_last_sync_at;
       saveLocal(syncMetaKey, syncMeta);
       if (!settings.notificationBaselineReady) {
@@ -680,6 +754,7 @@
   }
 
   function renderCloudPanel() {
+    reportSync();
     const body = $('#cloudBody');
     if (!body) return;
     const logged = Boolean(session?.access_token);
@@ -883,6 +958,8 @@
     createInvite,
     acceptInvite,
     syncNow,
+    isTimeSynced: () => !syncMeta.syncIncomplete && Boolean(syncMeta.lastSyncAt) &&
+      ['ours-memories-v1','ours-relationship-log-v1'].every(k=>currentRaw(k)===null || currentRaw(k)===getMeta(k).raw),
     getStatus: () => ({ statusText, lastError, syncing, queue: queue.length, conflicts: Object.keys(conflicts).length }),
   };
 })();

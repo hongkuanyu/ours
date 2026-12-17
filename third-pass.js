@@ -117,7 +117,7 @@
     });
   }
   function markImage(img) {
-    if (!(img instanceof HTMLImageElement) || img.dataset.mediaBound === 'true') return;
+    if (!(img instanceof HTMLImageElement) || img.hasAttribute('data-time-photo') || img.dataset.mediaBound === 'true') return;
     img.dataset.mediaBound = 'true';
     img.decoding = 'async';
     if (!img.closest('.hero') && !img.hasAttribute('loading')) img.loading = 'lazy';

@@ -151,12 +151,17 @@
     return new Blob([bytes], { type: match[1] });
   }
 
-  async function exportData() {
+  function collectRecords() {
     const records = {};
     MANAGED_KEYS.forEach((key) => {
       const value = localStorage.getItem(key) ?? (EMPTY_ARRAY_ON_EXPORT.has(key) ? '[]' : null);
       if (value !== null) records[key] = value;
     });
+    return records;
+  }
+
+  async function exportData() {
+    const records=collectRecords();
     const photos = {};
     for (const item of await listPhotos()) photos[item.id] = await blobToDataUrl(item.blob);
     return {
@@ -238,7 +243,10 @@
   }
 
   async function importData(payload) {
-    const validated = validatePayload(payload);
+    return restoreValidated(validatePayload(payload));
+  }
+
+  async function restoreValidated(validated) {
     const recordSnapshot = snapshotRecords();
     let photoSnapshot = [];
     try {
@@ -262,6 +270,79 @@
     }
   }
 
+  // ZIP entries are stored individually so the originals are never expanded to one giant base64 string.
+  let zipReady;
+  function zipper() {
+    if (!zipReady) zipReady=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src=document.querySelector('script[src="bundle.js"]') ? 'assets/zip-core.min.js' : 'node_modules/@zip.js/zip.js/dist/zip-core.min.js';
+      script.onload=()=>resolve(window.zip);
+      script.onerror=()=>{zipReady=null; reject(new Error('备份工具加载失败，请联网重试。'));};
+      document.head.append(script);
+    });
+    return zipReady;
+  }
+
+  async function archive(selection=null, progress=()=>{}) {
+    const zip=await zipper();
+    const records=collectRecords();
+    const photos=selection ? [...new Set(selection)].map(id=>({id})) : await listPhotos();
+    if (!selection) {
+      const ids=new Set(photos.map(p=>p.id));
+      for(const m of JSON.parse(records['ours-memories-v1']||'[]')) {
+        if ([m.photoId,...(m.photoIds||[])].some(id=>id&&!ids.has(id)))
+          throw new Error('有照片尚未下载，请先完成同步再备份。');
+      }
+    }
+    const writer=new zip.ZipWriter(new zip.BlobWriter('application/zip'),{level:0,useWebWorkers:false});
+    const manifest={app:'OURS',schemaVersion:SCHEMA_VERSION,exportedAt:new Date().toISOString(),records,photos:[]};
+    for(const [i,photo] of photos.entries()) {
+      progress(i+1,photos.length);
+      const blob=photo.blob||await getPhoto(photo.id);
+      if(!blob) throw new Error('有照片尚未下载，请同步后再试。');
+      const ext=blob.type.split('/')[1]?.replace(/[^a-z0-9]/gi,'') || 'jpg';
+      const filename=`photos/OURS-${String(i+1).padStart(5,'0')}.${ext}`;
+      await writer.add(filename,new zip.BlobReader(blob));
+      manifest.photos.push({id:photo.id,type:blob.type,filename,size:blob.size});
+    }
+    if (!selection) await writer.add('ours.json',new zip.TextReader(JSON.stringify(manifest)));
+    return {blob:await writer.close(),count:photos.length};
+  }
+
+  async function restoreFile(file) {
+    if (!file.name.toLowerCase().endsWith('.zip')) {
+      if (file.size>LIMITS.backupBytes) throw new Error('JSON 文件过大，请使用 ZIP 备份。');
+      return importData(JSON.parse(await file.text()));
+    }
+    const zip=await zipper();
+    const reader=new zip.ZipReader(new zip.BlobReader(file),{useWebWorkers:false,checkSignature:true});
+    try {
+      const entries=await reader.getEntries();
+      const index=new Map(entries.map(entry=>[entry.filename,entry]));
+      const meta=index.get('ours.json');
+      if (!meta || meta.compressionMethod!==0 || meta.uncompressedSize>LIMITS.recordsBytes)
+        throw new Error('请选择 OURS 完整备份，照片下载包不能恢复记录。');
+      const manifest=JSON.parse(await meta.getData(new zip.TextWriter(),{checkSignature:true}));
+      if(!Array.isArray(manifest.photos) || entries.length!==manifest.photos.length+1) throw new Error('备份不完整。');
+      const validated=validatePayload({...manifest,photos:{}});
+      const ids=new Set();
+      for(const {id,type,filename,size} of manifest.photos) {
+        const entry=index.get(filename);
+        if(typeof id!=='string'||!id||id.length>140||ids.has(id)||!entry||entry.compressionMethod!==0||
+          entry.uncompressedSize!==size||size>LIMITS.photoBytes||!/^image\/[a-z0-9.+-]+$/i.test(type))
+          throw new Error('备份中的照片清单有误。');
+        const blob=await entry.getData(new zip.BlobWriter(type),{checkSignature:true});
+        if(blob.size!==size) throw new Error('备份照片不完整。');
+        ids.add(id);
+        validated.photos.push({id,blob});
+      }
+      for(const m of JSON.parse(validated.records['ours-memories-v1']||'[]')) {
+        if ([m.photoId,...(m.photoIds||[])].some(id=>id&&!ids.has(id))) throw new Error('备份缺少照片。');
+      }
+      return await restoreValidated(validated);
+    } finally {await reader.close();}
+  }
+
   function markBackupExported(byteSize = 0) {
     return setJSON('ours-backup-meta-v1', {
       lastExportedAt: new Date().toISOString(),
@@ -277,6 +358,6 @@
 
   window.OURS_STORE = {
     getJSON, setJSON, putPhoto, getPhoto, deletePhoto, listPhotos,
-    exportData, importData, markBackupExported, migrate, SCHEMA_VERSION,
+    exportData, importData, archive, restoreFile, markBackupExported, migrate, SCHEMA_VERSION,
   };
 })();

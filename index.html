@@ -29,13 +29,15 @@
   <script src="store.js" defer></script>
   <script src="profile.js" defer></script>
   <script src="app.js" defer></script>
+  <link rel="stylesheet" href="time.css" />
+  <script src="relationship-log.js" defer></script>
+  <script src="time.js" defer></script>
   <script src="features.js" defer></script>
   <script src="second-pass.js" defer></script>
   <script src="third-pass.js" defer></script>
   <script src="life-tools.js" defer></script>
   <script src="liquid-dock.js" defer></script>
   <script src="app-shell.js" defer></script>
-  <script src="relationship-log.js" defer></script>
   <script src="together-plus.js" defer></script>
   <script src="node_modules/qrcode-generator/dist/qrcode.js" defer></script>
   <script src="pairing.js" defer></script>
@@ -57,7 +59,7 @@
     <nav class="desktop-nav" aria-label="主导航">
       <a href="#home">今天</a>
       <a href="#schedule">约会</a>
-      <a href="#memories">点滴</a>
+      <a href="#memories">时光</a>
       <a href="#menu">点菜</a>
       <a href="#wishes">愿望</a>
       <a href="#vault">我们</a>
@@ -74,7 +76,7 @@
     <nav aria-label="移动端主导航">
       <a href="#home"><span>01</span>今天</a>
       <a href="#schedule"><span>02</span>约会</a>
-      <a href="#memories"><span>03</span>点滴</a>
+      <a href="#memories"><span>03</span>时光</a>
       <a href="#menu"><span>04</span>点菜</a>
       <a href="#wishes"><span>05</span>共同愿望</a>
       <a href="#vault"><span>06</span>我们</a>
@@ -162,20 +164,14 @@
     </div>
 
     <section class="home-recent" id="recent" aria-label="我们的近期动态">
+      <div id="todayCover" class="journal"></div>
       <button class="on-this-day" id="onThisDayCard" type="button" hidden><span>那年今日</span><strong id="onThisDayText">去年的今天，我们……</strong><small>打开这段回忆 ↗</small></button>
       <section class="today-week" id="todayWeek" aria-labelledby="todayWeekTitle">
         <div class="today-week-head">
           <div><span>OUR DAYS AHEAD</span><h2 id="todayWeekTitle">今日与本周</h2><small id="todayWeekDate">今天</small></div>
           <button id="openRemindersFromHome" type="button">提醒中心 ↗</button>
         </div>
-        <div class="quick-add-row" aria-label="快速添加">
-          <button type="button" data-quick-add="memory"><span>＋</span>回忆</button>
-          <button type="button" data-quick-add="event"><span>＋</span>约会</button>
-          <button type="button" data-quick-add="relationship"><span>＋</span>记录</button>
-          <button type="button" data-quick-add="wish"><span>＋</span>愿望</button>
-          <button type="button" data-app-action="menu"><span>＋</span>点菜</button>
-          <button type="button" data-quick-add="note"><span>＋</span>心里话</button>
-        </div>
+        <div id="recentStories" class="journal"></div>
         <div class="today-week-grid" id="todayWeekGrid"></div>
         <p class="backup-nudge" id="backupNudge" hidden></p>
       </section>
@@ -273,20 +269,19 @@
         </div>
       </div>
     </section>
-    <section class="section memories-section" id="memories">
-      <div class="section-index reveal"><span>02</span><i></i><small>AFTER DINNER, WE REMEMBER</small></div>
-      <div class="memory-heading">
-        <h2 class="display-title reveal">吃过的饭会忘记，<br /><em>和你吃过的不会。</em></h2>
-        <div class="memory-summary reveal">
-          <p>把照片、地点和当时的心情留在同一张桌上。点开照片，回到那个晚上。</p>
-          <span id="memoryDateRange">从我们开始的那天</span>
-        </div>
+    <section id="memories" class="journal" aria-labelledby="appViewTitle-memories">
+      <span id="relationshipLog"></span>
+      <header class="journal-head"><div><h2 id="appViewTitle-memories">我们的时光</h2><small id="timeCounts"></small></div><button type="button" id="addMemory" class="wine-btn">＋ 记录今天</button></header>
+      <div class="time-views" role="group" aria-label="浏览时光">
+        <button data-view="feed">时间线</button><button data-view="wall">照片墙</button><button data-view="month">日历</button>
       </div>
-      <div class="memory-toolbar reveal">
-        <div class="memory-filter-group"><div class="memory-years" id="memoryYearFilter" aria-label="按年份筛选回忆"></div><div class="memory-view-toggle" id="memoryViewToggle"><button class="is-active" data-memory-view="wall" type="button">照片墙</button><button data-memory-view="timeline" type="button">时光胶片</button></div></div>
-        <button class="add-memory-button" id="addMemory" type="button"><span>＋</span> 添加一段回忆</button>
+      <div class="time-filters">
+        <select id="timeFilter" aria-label="分类和相册"></select>
+        <select id="timeYear" aria-label="年份"></select>
+        <button data-recycle>最近删除</button>
       </div>
-      <div class="memory-gallery" id="memoryGrid"></div>
+      <div id="timeBody"></div>
+      <footer class="time-footer"><span id="timeSpace"></span><button data-app-action="backup">备份照片与记录</button></footer>
     </section>
 
     <section class="section ritual-section" id="wishes">
@@ -295,7 +290,7 @@
         <div class="ritual-copy">
           <p class="kicker reveal">Our little rituals</p>
           <h2 class="display-title reveal">把未来，<br /><em>写成一张待办清单。</em></h2>
-          <p class="section-aside reveal">完成一件，就点亮一件。愿望只保存在这台设备，不需要账号。</p>
+          <p class="section-aside reveal">完成一件，就点亮一件。开启同步后，两个人都能查看。</p>
           <div class="counter-pair reveal">
             <div><span>在一起</span><strong id="ritualDaysNumber">—</strong><small>DAYS</small></div>
             <div><span>距离生日</span><strong id="ritualBirthdayDays">—</strong><small>DAYS</small></div>
@@ -320,7 +315,7 @@
         <div class="life-copy">
           <p class="kicker reveal">每日一句心里话</p>
           <h2 class="display-title reveal">今天想对你说的，<br /><em>不想只留在脑子里。</em></h2>
-          <p class="section-aside reveal">写下今天的心情，按日期保存。只有这台设备会记得，也不会自动发到任何地方。</p>
+          <p class="section-aside reveal">写下今天的心情，按日期保存。开启同步后，对方也能读到。</p>
           <form class="daily-note-form reveal" id="dailyNoteForm">
             <label for="dailyNoteInput">写给今天的你</label>
             <textarea id="dailyNoteInput" rows="5" maxlength="240" placeholder="今天也很喜欢你，因为……" required></textarea>
@@ -333,31 +328,6 @@
           <div class="daily-notes-list" id="dailyNotesList"></div>
         </div>
       </div>
-    </section>
-    <section class="section relationship-log-section" id="relationshipLog" aria-labelledby="relationshipLogTitle">
-      <div class="relationship-log-rule" aria-hidden="true"><span>开心与不开心</span><i></i><small>不只收藏开心</small></div>
-      <div class="relationship-log-heading reveal">
-        <div>
-          <p class="kicker">我们的关系日志</p>
-          <h2 class="display-title" id="relationshipLogTitle">开心要记住，<br /><em>难过的<span class="relationship-mobile-break"><br></span>也要一起放下。</em></h2>
-        </div>
-        <div class="relationship-log-intro">
-          <p>记录日常、约会、特别事件，也记录吵架之后怎么重新走近。这里不评分，只留下真实的我们。</p>
-          <button class="primary-button" id="openRelationshipEntry" type="button">记录一件事 <span>↗</span></button>
-        </div>
-      </div>
-      <div class="relationship-log-toolbar reveal">
-        <div class="relationship-log-filters" id="relationshipLogFilters" role="group" aria-label="筛选关系记录">
-          <button type="button" data-relationship-filter="all" aria-pressed="true">全部</button>
-          <button type="button" data-relationship-filter="daily" aria-pressed="false">日常</button>
-          <button type="button" data-relationship-filter="date" aria-pressed="false">约会</button>
-          <button type="button" data-relationship-filter="fight" aria-pressed="false">吵架</button>
-          <button type="button" data-relationship-filter="repair" aria-pressed="false">和好</button>
-          <button type="button" data-relationship-filter="special" aria-pressed="false">特别</button>
-        </div>
-        <span id="relationshipLogCount">0 条记录</span>
-      </div>
-      <div class="relationship-log-timeline" id="relationshipTimeline" aria-live="polite"></div>
     </section>
     <section class="section vault-section" id="vault">
       <div class="section-index reveal"><span>05</span><i></i><small>CLOSED AFTER MIDNIGHT</small></div>
@@ -393,7 +363,7 @@
       <div><p>把我们的小世界带走</p><small>备份会包含私人照片和记录，请只保存在你信任的设备。</small></div>
       <button id="exportData" type="button">导出备份 <span>↓</span></button>
       <button id="importData" type="button">导入备份 <span>↑</span></button>
-      <input id="importDataFile" type="file" accept="application/json,.json" hidden />
+      <input id="importDataFile" type="file" accept="application/json,.json,application/zip,.zip" hidden />
     </div>    <div class="footer-bottom">
       <span>OURS / PRIVATE SUPPER CLUB</span>
       <button id="heartButton" type="button">今天也很喜欢你 <strong id="heartCount">0</strong></button>
@@ -523,64 +493,8 @@
       </form>
     </section>
   </div>
-  <div class="modal-layer memory-layer" id="memoryLayer" hidden>
-    <button class="modal-backdrop" id="memoryBackdrop" type="button" aria-label="关闭照片"></button>
-    <figure class="memory-dialog" id="memoryDialog" role="dialog" aria-modal="true" aria-labelledby="memoryModalTitle">
-      <button class="close-button" id="closeMemory" type="button" aria-label="关闭照片">×</button>
-      <img id="memoryModalImage" src="assets/photo-01.svg" alt="" />
-      <figcaption>
-        <p id="memoryModalMeta">DATE / PLACE</p>
-        <h2 id="memoryModalTitle">回忆标题</h2>
-        <span id="memoryModalText"></span>
-        <div class="memory-photo-strip" id="memoryPhotoStrip" hidden></div>
-        <div class="memory-detail-actions">
-          <button id="memoryDishLink" type="button" hidden>回到关联菜谱</button>
-          <button id="memoryWishLink" type="button" hidden>查看关联愿望</button>
-          <button id="memoryEventLink" type="button" hidden>查看关联日程</button>
-          <button id="editMemory" type="button">编辑这段回忆</button>
-          <button id="deleteMemory" type="button">删除</button>
-        </div>
-        <div class="memory-nav"><button id="memoryPrev" type="button">← 上一张</button><button id="memoryNext" type="button">下一张 →</button></div>
-      </figcaption>
-    </figure>
-  </div>
-
-  <div class="modal-layer memory-editor-layer" id="memoryEditorLayer" hidden>
-    <button class="modal-backdrop" id="memoryEditorBackdrop" type="button" aria-label="关闭回忆编辑器"></button>
-    <section class="memory-editor" id="memoryEditor" role="dialog" aria-modal="true" aria-labelledby="memoryEditorTitle">
-      <header class="editor-head">
-        <div><p>OUR MEMORY ALBUM</p><h2 id="memoryEditorTitle">添加一段回忆</h2></div>
-        <button class="close-button" id="closeMemoryEditor" type="button" aria-label="关闭回忆编辑器">×</button>
-      </header>
-      <form id="memoryEditorForm">
-        <div class="memory-editor-layout">
-          <div class="memory-editor-image">
-            <label class="image-upload" for="memoryImage"><img id="memoryImagePreview" src="assets/photo-01.svg" alt="回忆照片预览" /><span>选择一张照片</span></label>
-            <input id="memoryImage" type="file" accept="image/*" hidden />
-            <input id="memoryImagesExtra" type="file" accept="image/*" multiple hidden />
-            <div class="memory-multi-actions"><button class="memory-add-photo" id="addMemoryPhotos" type="button">添加更多照片</button><small>第一张作为封面，其他照片会一起保存在 IndexedDB。</small></div>
-            <div class="memory-extra-preview" id="memoryExtraPreview"></div>
-            <small>照片会压缩后保存在当前设备的 IndexedDB，不会自动上传到云端。</small>
-          </div>
-          <div class="memory-editor-fields">
-            <label class="field field-wide">标题<input id="memoryTitle" maxlength="40" placeholder="给这段回忆起个名字" required /></label>
-            <div class="form-grid">
-              <label class="field">日期<input id="memoryDate" type="date" required /></label>
-              <label class="field">地点<input id="memoryLocation" maxlength="30" placeholder="在哪里" /></label>
-            </div>
-            <label class="field field-wide">那天发生了什么<textarea id="memoryText" rows="5" maxlength="400" placeholder="写下想记住的细节。"></textarea></label>
-            <label class="field field-wide">标签<input id="memoryTags" maxlength="100" placeholder="用逗号分隔，例如：旅行, 日落, 第一次" /></label>
-            <label class="field field-check"><input id="memoryFavorite" type="checkbox" /> 收藏这段回忆</label>
-          </div>
-        </div>
-        <div class="editor-actions">
-          <span></span><span></span>
-          <button class="text-button" id="cancelMemoryEditor" type="button">取消</button>
-          <button class="primary-button" type="submit">保存回忆 <span>↗</span></button>
-        </div>
-      </form>
-    </section>
-  </div>
+  <dialog id="storyDialog" class="story-sheet" aria-labelledby="storyTitle"></dialog>
+  <dialog id="photoViewer" aria-label="全屏查看照片"></dialog>
   <div class="drawer-layer" id="shoppingLayer" hidden>
     <button class="drawer-backdrop" id="shoppingBackdrop" type="button" aria-label="关闭买菜清单"></button>
     <aside class="shopping-drawer" id="shoppingDrawer" aria-hidden="true" aria-labelledby="shoppingTitle">
@@ -589,7 +503,7 @@
         <button class="close-button" id="closeShopping" type="button" aria-label="关闭买菜清单">×</button>
       </header>
       <div class="shopping-progress-head"><span id="shoppingProgress">0 / 0 已买</span><i><b id="shoppingProgressBar"></b></i></div>
-      <p class="shopping-intro">相同食材会自动合并；无法可靠换算的数量会保留原文，不会猜测。清单只保存在当前设备。</p>
+      <p class="shopping-intro">相同食材会自动合并；无法可靠换算的数量会保留原文，不会猜测。开启同步后，两个人都能查看清单。</p>
       <div class="shopping-lines" id="shoppingList"></div>
       <form class="shopping-form" id="shoppingForm"><input id="shoppingInput" maxlength="50" placeholder="手动加一项，比如：新鲜迷迭香 1 把" required /><button type="submit" aria-label="添加采购项">＋</button></form>
       <div class="shopping-actions shopping-actions-main"><button id="copyShopping" type="button">复制清单</button><button id="shareShopping" type="button">分享清单</button><button id="clearCompletedShopping" type="button">清空已买</button></div>
@@ -691,9 +605,9 @@
     <section class="search-dialog" role="dialog" aria-modal="true" aria-labelledby="searchTitle">
       <header><div><p>SEARCH OUR LITTLE WORLD</p><h2 id="searchTitle">找到我们的记录</h2></div><button class="close-button" id="closeSearch" type="button" aria-label="关闭">×</button></header>
       <div class="search-controls">
-        <input id="globalSearchInput" type="search" maxlength="80" autocomplete="off" placeholder="搜索回忆、菜谱、愿望、日程、心里话…" />
+        <input id="globalSearchInput" type="search" maxlength="80" autocomplete="off" placeholder="搜索时光、菜谱、愿望、日程、心里话…" />
         <div class="search-filter-row">
-          <label class="field">类型<select id="searchTypeFilter"><option value="all">全部</option><option value="memory">回忆</option><option value="relationship">关系日志</option><option value="dish">菜谱</option><option value="wish">愿望</option><option value="event">约会</option><option value="note">心里话</option><option value="cooking">做菜记录</option>
+          <label class="field">类型<select id="searchTypeFilter"><option value="all">全部</option><option value="memory">时光</option><option value="dish">菜谱</option><option value="wish">愿望</option><option value="event">约会</option><option value="note">心里话</option><option value="cooking">做菜记录</option>
               <option value="todo">待办</option><option value="gift">礼物</option><option value="preference">喜好</option></select></label>
           <label class="field">从<input id="searchDateFrom" type="date" /></label>
           <label class="field">到<input id="searchDateTo" type="date" /></label>
@@ -738,7 +652,7 @@
 
   <nav class="mobile-dock" aria-label="底部导航">
     <a href="#home" data-section="home"><span>⌂</span>今天</a>
-    <a href="#memories" data-section="memories"><span>◐</span>点滴</a>
+    <a href="#memories" data-section="memories"><span>◐</span>时光</a>
     <a href="#menu" data-section="menu"><span>⌘</span>点菜</a>
     <a href="#wishes" data-section="wishes"><span>✦</span>愿望</a>
     <a href="#vault" data-section="vault"><span>♡</span>我们</a>

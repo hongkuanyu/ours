@@ -389,456 +389,9 @@
     });
     renderWishes();
   }
-  const MEMORY_KEY = 'ours-memories-v1';
-  let memoryOverrides = store.getJSON(MEMORY_KEY, []);
-  if (!Array.isArray(memoryOverrides)) memoryOverrides = [];
-  let visibleMemories = [];
-  let activeMemoryId = null;
-  let editingMemoryId = null;
-  let editingMemoryDishId = null;
-  let editingMemoryWishId = null;
-  let editingMemoryCookingLogId = null;
-  let editingMemoryEventId = null;
-  let pendingMemoryBlob = null;
-  let editingMemoryExtraPhotoIds = [];
-  let originalMemoryExtraPhotoIds = [];
-  let pendingExtraMemoryBlobs = [];
-  let memoryExtraPreviewUrls = [];
-  let activeMemoryPhotoUrls = [];
-  let memoryPreviewObjectUrl = '';
-  let memoryYear = '全部';
-  let memoryView = 'wall';
-  let memoryDeleteArmed = false;
-  let memoryDeleteTimer = 0;
-  const memoryObjectUrls = new Map();
+  const { all: getAllMemories, cover: memoryImage, show: openMemoryById,
+    edit: openMemoryEditor, render: renderMemories } = window.OURS_TIME;
 
-  function getAllMemories() {
-    const map = new Map(config.memories.map((memory, index) => [`seed-${index}`, {
-      ...memory, id: `seed-${index}`, seed: true,
-    }]));
-    memoryOverrides.forEach((memory) => {
-      if (!memory || !memory.id) return;
-      if (memory.deleted) map.delete(memory.id);
-      else map.set(memory.id, { ...map.get(memory.id), ...memory });
-    });
-    return Array.from(map.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  }
-
-  async function memoryPhotoUrl(photoId) {
-    if (!photoId) return '';
-    if (memoryObjectUrls.has(photoId)) return memoryObjectUrls.get(photoId);
-    try {
-      const blob = await store.getPhoto(photoId);
-      if (!blob) return '';
-      const url = URL.createObjectURL(blob);
-      memoryObjectUrls.set(photoId, url);
-      return url;
-    } catch {
-      return '';
-    }
-  }
-  async function memoryImage(memory) {
-    const photoUrl = memory.photoId ? await memoryPhotoUrl(memory.photoId) : '';
-    return photoUrl || memory.src || 'assets/photo-01.svg';
-  }
-
-  function compressMemoryImage(file) {
-    return new Promise((resolve, reject) => {
-      if (!file || !file.type.startsWith('image/')) return reject(new Error('请选择图片文件。'));
-      if (file.size > 12 * 1024 * 1024) return reject(new Error('照片太大，请选择 12MB 以内的图片。'));
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('照片读取失败。'));
-      reader.onload = () => {
-        const image = new Image();
-        image.onerror = () => reject(new Error('这张照片暂时无法处理。'));
-        image.onload = () => {
-          const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(image.width * scale));
-          canvas.height = Math.max(1, Math.round(image.height * scale));
-          const context = canvas.getContext('2d');
-          context.fillStyle = '#f3ece4';
-          context.fillRect(0, 0, canvas.width, canvas.height);
-          context.drawImage(image, 0, 0, canvas.width, canvas.height);
-          canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('照片处理失败。')), 'image/jpeg', .82);
-        };
-        image.src = reader.result;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  async function renderMemories() {
-    const grid = $('#memoryGrid');
-    const filter = $('#memoryYearFilter');
-    const all = getAllMemories();
-    const years = [...new Set(all.map((memory) => String(memory.date || '').slice(0, 4)).filter(Boolean))].sort().reverse();
-    filter.innerHTML = ['全部', '收藏', ...years].map((year) => `<button type="button" data-year="${year}" class="${memoryYear === year ? 'is-active' : ''}">${year}</button>`).join('');
-    const filtered = memoryYear === '收藏' ? all.filter((memory) => memory.favorite) : memoryYear === '全部' ? all : all.filter((memory) => String(memory.date).startsWith(memoryYear));
-    visibleMemories = filtered;
-    if (all.length) {
-      const earliest = all[all.length - 1]?.date || '';
-      const latest = all[0]?.date || '';
-      $('#memoryDateRange').textContent = `${earliest.slice(0, 4)}—${latest.slice(0, 4)} · ${all.length} 个瞬间`;
-    }
-    if (!filtered.length) {
-      grid.innerHTML = `<div class="shopping-empty">${memoryYear === '收藏' ? '还没有收藏的回忆。' : '这一年还没有照片，等你来放第一张。'}</div>`;
-      return;
-    }
-    grid.classList.toggle('is-timeline', memoryView === 'timeline');
-    const cards = await Promise.all(filtered.map(async (memory, index) => {
-      const image = await memoryImage(memory);
-      const extraCount = Array.isArray(memory.photoIds) ? memory.photoIds.length : 0;
-      const badges = `${memory.favorite ? '<span class="memory-favorite">★</span>' : ''}${extraCount ? `<span class="memory-photo-count">+${extraCount}</span>` : ''}`;
-      const tagText = Array.isArray(memory.tags) && memory.tags.length ? `<div class="memory-tags">${memory.tags.map((tag) => `<span>#${escapeHTML(tag)}</span>`).join('')}</div>` : '';
-      if (memoryView === 'timeline') {
-        return `<button class="timeline-memory" type="button" data-memory-id="${escapeHTML(memory.id)}"><img src="${escapeHTML(image)}" alt="${escapeHTML(memory.title)}" loading="lazy" />${badges}<span class="timeline-memory-copy"><time>${escapeHTML(memory.date)} · ${escapeHTML(memory.location || '没有写地点')}</time><strong>${escapeHTML(memory.title)}</strong><span>${escapeHTML(memory.text || '')}</span>${tagText}</span></button>`;
-      }
-      return `
-        <button class="memory-card is-visible" type="button" data-memory-id="${escapeHTML(memory.id)}" aria-label="打开回忆：${escapeHTML(memory.title)}">
-          <span class="memory-image"><img src="${escapeHTML(image)}" alt="${escapeHTML(memory.title)}" loading="lazy" /><i>${String(index + 1).padStart(2, '0')}</i>${badges}</span>
-          <span class="memory-copy"><small>${escapeHTML(memory.date)} · ${escapeHTML(memory.location || '没有写地点')}</small><strong>${escapeHTML(memory.title)}</strong><span>${escapeHTML(memory.text || '')}</span>${tagText}<b>打开这一刻 ↗</b></span>
-        </button>`;
-    }));
-    grid.innerHTML = cards.join('');
-  }
-  async function openMemoryById(id) {
-    const memory = visibleMemories.find((item) => item.id === id) || getAllMemories().find((item) => item.id === id);
-    if (!memory) return;
-    activeMemoryId = id;
-    const primaryImage = await memoryImage(memory);
-    const extraImages = (await Promise.all((Array.isArray(memory.photoIds) ? memory.photoIds : []).map(memoryPhotoUrl))).filter(Boolean);
-    activeMemoryPhotoUrls = [primaryImage, ...extraImages];
-    $('#memoryModalImage').src = primaryImage;
-    $('#memoryModalImage').alt = memory.title;
-    const tags = Array.isArray(memory.tags) && memory.tags.length ? ` · ${memory.tags.map((tag) => `#${tag}`).join(' ')}` : '';
-    $('#memoryModalMeta').textContent = `${memory.date} / ${memory.location || '没有写地点'}${memory.favorite ? ' · 收藏' : ''}${tags}`;
-    $('#memoryModalTitle').textContent = memory.title;
-    $('#memoryModalText').textContent = memory.text || '';
-    const strip = $('#memoryPhotoStrip');
-    strip.hidden = activeMemoryPhotoUrls.length < 2;
-    strip.innerHTML = activeMemoryPhotoUrls.map((url, index) => `<button type="button" data-memory-photo-index="${index}" class="${index === 0 ? 'is-active' : ''}" aria-label="查看第 ${index + 1} 张照片"><img src="${escapeHTML(url)}" alt="" /></button>`).join('');
-    $('#memoryPrev').disabled = visibleMemories.length < 2;
-    $('#memoryNext').disabled = visibleMemories.length < 2;
-    $('#memoryDishLink').hidden = !memory.dishId;
-    $('#memoryDishLink').dataset.dishId = memory.dishId || '';
-    $('#memoryWishLink').hidden = !memory.wishId;
-    $('#memoryWishLink').dataset.wishId = memory.wishId || '';
-    $('#memoryEventLink').hidden = !memory.eventId;
-    $('#memoryEventLink').dataset.eventId = memory.eventId || '';
-    openDialog($('#memoryLayer'), $('#memoryDialog'));
-  }
-  function stepMemory(direction) {
-    if (!activeMemoryId || visibleMemories.length < 2) return;
-    const index = visibleMemories.findIndex((memory) => memory.id === activeMemoryId);
-    const next = (index + direction + visibleMemories.length) % visibleMemories.length;
-    openMemoryById(visibleMemories[next].id);
-  }
-
-  function clearPendingMemoryPreviewUrls() {
-    memoryExtraPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
-    memoryExtraPreviewUrls = [];
-  }
-
-  async function renderMemoryExtraPreview() {
-    const container = $('#memoryExtraPreview');
-    if (!container) return;
-    clearPendingMemoryPreviewUrls();
-    const previews = [];
-    for (const photoId of editingMemoryExtraPhotoIds) {
-      const url = await memoryPhotoUrl(photoId);
-      if (url) previews.push({ kind: 'stored', key: photoId, url });
-    }
-    pendingExtraMemoryBlobs.forEach((blob, index) => {
-      const url = URL.createObjectURL(blob);
-      memoryExtraPreviewUrls.push(url);
-      previews.push({ kind: 'pending', key: String(index), url });
-    });
-    container.innerHTML = previews.length ? previews.map((preview) => `<figure><img src="${escapeHTML(preview.url)}" alt="附加照片" /><button type="button" data-remove-extra-photo="${preview.kind}:${escapeHTML(preview.key)}" aria-label="移除这张照片">×</button></figure>`).join('') : '<small>还没有添加附加照片。</small>';
-  }
-  async function openMemoryEditor(id = null, prefill = null) {
-    const memory = id ? getAllMemories().find((item) => item.id === id) : null;
-    editingMemoryId = memory?.id || null;
-    editingMemoryDishId = memory?.dishId || prefill?.dishId || null;
-    editingMemoryWishId = memory?.wishId || prefill?.wishId || null;
-    editingMemoryCookingLogId = memory?.cookingLogId || prefill?.cookingLogId || null;
-    editingMemoryEventId = memory?.eventId || prefill?.eventId || null;
-    pendingMemoryBlob = prefill?.photoBlob || null;
-    editingMemoryExtraPhotoIds = Array.isArray(memory?.photoIds) ? memory.photoIds.slice() : [];
-    originalMemoryExtraPhotoIds = editingMemoryExtraPhotoIds.slice();
-    pendingExtraMemoryBlobs = [];
-    memoryDeleteArmed = false;
-    window.clearTimeout(memoryDeleteTimer);
-    $('#memoryEditorForm').reset();
-    $('#memoryEditorTitle').textContent = prefill?.title ? '把今天收进回忆' : memory ? '编辑这段回忆' : '添加一段回忆';
-    $('#memoryTitle').value = memory?.title || prefill?.title || '';
-    $('#memoryDate').value = memory?.date || prefill?.date || todayISO();
-    $('#memoryLocation').value = memory?.location || prefill?.location || '';
-    $('#memoryText').value = memory?.text || prefill?.text || '';
-    $('#memoryTags').value = Array.isArray(memory?.tags) ? memory.tags.join(', ') : '';
-    $('#memoryFavorite').checked = Boolean(memory?.favorite);
-    if (memoryPreviewObjectUrl) URL.revokeObjectURL(memoryPreviewObjectUrl);
-    memoryPreviewObjectUrl = '';
-    if (pendingMemoryBlob) {
-      memoryPreviewObjectUrl = URL.createObjectURL(pendingMemoryBlob);
-      $('#memoryImagePreview').src = memoryPreviewObjectUrl;
-    } else {
-      $('#memoryImagePreview').src = memory ? await memoryImage(memory) : 'assets/photo-01.svg';
-    }
-    await renderMemoryExtraPreview();
-    $('#deleteMemory').textContent = '删除';
-    if (!$('#memoryLayer').hidden) closeDialog($('#memoryLayer'), $('#memoryDialog'));
-    window.setTimeout(() => openDialog($('#memoryEditorLayer'), $('#memoryEditor')), reducedMotion ? 0 : 180);
-  }
-
-  function closeMemoryEditor() {
-    closeDialog($('#memoryEditorLayer'), $('#memoryEditor'));
-    if (memoryPreviewObjectUrl) URL.revokeObjectURL(memoryPreviewObjectUrl);
-    memoryPreviewObjectUrl = '';
-    clearPendingMemoryPreviewUrls();
-    editingMemoryId = null;
-    editingMemoryDishId = null;
-    editingMemoryWishId = null;
-    editingMemoryCookingLogId = null;
-    editingMemoryEventId = null;
-    editingMemoryExtraPhotoIds = [];
-    originalMemoryExtraPhotoIds = [];
-    pendingExtraMemoryBlobs = [];
-    pendingMemoryBlob = null;
-  }
-  async function saveMemory(event) {
-    event.preventDefault();
-    const title = $('#memoryTitle').value.trim();
-    const date = $('#memoryDate').value;
-    if (!title || !date) {
-      toast('标题和日期都要填写。');
-      return;
-    }
-    const existing = editingMemoryId ? getAllMemories().find((item) => item.id === editingMemoryId) : null;
-    const id = existing?.id || uid('memory');
-    const linkedDishId = editingMemoryDishId || existing?.dishId || '';
-    const linkedWishId = editingMemoryWishId || existing?.wishId || '';
-    const linkedCookingLogId = editingMemoryCookingLogId || existing?.cookingLogId || '';
-    const previousPhotoId = existing?.photoId || '';
-    const memorySnapshot = memoryOverrides.slice();
-    let createdPhotoId = '';
-    let photoId = previousPhotoId;
-    const createdExtraPhotoIds = [];
-    try {
-      if (pendingMemoryBlob) {
-        photoId = uid('photo');
-        createdPhotoId = photoId;
-        await store.putPhoto(photoId, pendingMemoryBlob);
-      }
-      for (const blob of pendingExtraMemoryBlobs) {
-        const extraPhotoId = uid('photo');
-        await store.putPhoto(extraPhotoId, blob);
-        createdExtraPhotoIds.push(extraPhotoId);
-      }
-    } catch {
-      if (createdPhotoId) store.deletePhoto(createdPhotoId).catch(() => {});
-      createdExtraPhotoIds.forEach((photo) => store.deletePhoto(photo).catch(() => {}));
-      toast('照片保存失败，请换一张小一点的照片。');
-      return;
-    }
-    const extraPhotoIds = [...editingMemoryExtraPhotoIds, ...createdExtraPhotoIds];
-    const tags = $('#memoryTags').value.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean).slice(0, 8);
-    const record = {
-      id,
-      seed: Boolean(existing?.seed),
-      title,
-      date,
-      location: $('#memoryLocation').value.trim(),
-      text: $('#memoryText').value.trim(),
-      photoId,
-      photoIds: extraPhotoIds,
-      tags,
-      favorite: $('#memoryFavorite').checked,
-      src: photoId ? '' : (existing?.src || 'assets/photo-01.svg'),
-      dishId: linkedDishId,
-      wishId: linkedWishId,
-      cookingLogId: linkedCookingLogId,
-      eventId: editingMemoryEventId || existing?.eventId || '',
-      updatedAt: new Date().toISOString(),
-    };
-    memoryOverrides = memoryOverrides.filter((memory) => memory.id !== id).concat(record);
-    if (!store.setJSON(MEMORY_KEY, memoryOverrides)) {
-      memoryOverrides = memorySnapshot;
-      if (createdPhotoId) store.deletePhoto(createdPhotoId).catch(() => {});
-      createdExtraPhotoIds.forEach((photo) => store.deletePhoto(photo).catch(() => {}));
-      toast('回忆保存失败，可能是浏览器存储空间不足。');
-      return;
-    }
-    if (linkedWishId) {
-      const wish = wishes.find((entry) => entry.id === linkedWishId);
-      if (wish) {
-        const previousMemoryId = wish.memoryId;
-        wish.memoryId = id;
-        if (!saveWishes()) {
-          wish.memoryId = previousMemoryId;
-          memoryOverrides = memorySnapshot;
-          store.setJSON(MEMORY_KEY, memorySnapshot);
-          if (createdPhotoId) store.deletePhoto(createdPhotoId).catch(() => {});
-          createdExtraPhotoIds.forEach((photo) => store.deletePhoto(photo).catch(() => {}));
-          toast('愿望纪念关联保存失败，请检查浏览器存储空间。');
-          return;
-        }
-        renderWishes();
-      }
-    }
-    if (previousPhotoId && previousPhotoId !== photoId) {
-      const cachedUrl = memoryObjectUrls.get(previousPhotoId);
-      if (cachedUrl) URL.revokeObjectURL(cachedUrl);
-      memoryObjectUrls.delete(previousPhotoId);
-      store.deletePhoto(previousPhotoId).catch(() => {});
-    }
-    originalMemoryExtraPhotoIds.filter((photo) => !extraPhotoIds.includes(photo)).forEach((photo) => {
-      const cachedUrl = memoryObjectUrls.get(photo);
-      if (cachedUrl) URL.revokeObjectURL(cachedUrl);
-      memoryObjectUrls.delete(photo);
-      store.deletePhoto(photo).catch(() => {});
-    });
-    closeMemoryEditor();
-    await renderMemories();
-    document.dispatchEvent(new CustomEvent('ours:data-changed'));
-    toast(existing ? '回忆已经更新。' : '这段回忆已经收进相册。');
-    window.setTimeout(() => openMemoryById(id), reducedMotion ? 0 : 350);
-  }
-  function deleteActiveMemory() {
-    const memory = getAllMemories().find((item) => item.id === activeMemoryId);
-    if (!memory) return;
-    const button = $('#deleteMemory');
-    if (!memoryDeleteArmed) {
-      memoryDeleteArmed = true;
-      button.textContent = '再点一次确认删除';
-      window.clearTimeout(memoryDeleteTimer);
-      memoryDeleteTimer = window.setTimeout(() => {
-        memoryDeleteArmed = false;
-        button.textContent = '删除';
-      }, 2600);
-      return;
-    }
-    memoryOverrides = memoryOverrides.filter((item) => item.id !== memory.id);
-    memoryOverrides.push({ id: memory.id, deleted: true });
-    store.setJSON(MEMORY_KEY, memoryOverrides);
-    [memory.photoId, ...(Array.isArray(memory.photoIds) ? memory.photoIds : [])].filter(Boolean).forEach((photoId) => {
-      const objectUrl = memoryObjectUrls.get(photoId);
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      memoryObjectUrls.delete(photoId);
-      store.deletePhoto(photoId).catch(() => {});
-    });
-    closeDialog($('#memoryLayer'), $('#memoryDialog'));
-    activeMemoryId = null;
-    renderMemories();
-    document.dispatchEvent(new CustomEvent('ours:data-changed'));
-    toast('这段回忆已经从相册移除。');
-  }
-
-  function bindMemoriesEnhanced() {
-    const grid = $('#memoryGrid');
-    grid.addEventListener('click', (event) => {
-      const card = event.target.closest('[data-memory-id]');
-      if (card) openMemoryById(card.dataset.memoryId);
-    });
-    $('#memoryYearFilter').addEventListener('click', (event) => {
-      const button = event.target.closest('[data-year]');
-      if (!button) return;
-      memoryYear = button.dataset.year;
-      renderMemories();
-    });
-    $('#memoryViewToggle').addEventListener('click', (event) => {
-      const button = event.target.closest('[data-memory-view]');
-      if (!button) return;
-      memoryView = button.dataset.memoryView;
-      $$('#memoryViewToggle button').forEach((item) => item.classList.toggle('is-active', item === button));
-      renderMemories();
-    });    $('#addMemory').addEventListener('click', () => openMemoryEditor());
-    $('#memoryImage').addEventListener('change', async (event) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const preview = $('#memoryImagePreview');
-      preview.classList.add('is-loading');
-      try {
-        pendingMemoryBlob = await compressMemoryImage(file);
-        if (memoryPreviewObjectUrl) URL.revokeObjectURL(memoryPreviewObjectUrl);
-        memoryPreviewObjectUrl = URL.createObjectURL(pendingMemoryBlob);
-        preview.src = memoryPreviewObjectUrl;
-        toast('照片已经准备好。');
-      } catch (error) {
-        pendingMemoryBlob = null;
-        toast(error.message || '照片处理失败。');
-      } finally {
-        preview.classList.remove('is-loading');
-      }
-    });
-    $('#addMemoryPhotos').addEventListener('click', () => $('#memoryImagesExtra').click());
-    $('#memoryImagesExtra').addEventListener('change', async (event) => {
-      const files = Array.from(event.target.files || []);
-      if (!files.length) return;
-      const remaining = Math.max(0, 9 - editingMemoryExtraPhotoIds.length - pendingExtraMemoryBlobs.length);
-      for (const file of files.slice(0, remaining)) {
-        try {
-          pendingExtraMemoryBlobs.push(await compressMemoryImage(file));
-        } catch (error) {
-          toast(error.message || '附加照片处理失败。');
-        }
-      }
-      event.target.value = '';
-      await renderMemoryExtraPreview();
-    });
-    $('#memoryExtraPreview').addEventListener('click', async (event) => {
-      const remove = event.target.closest('[data-remove-extra-photo]');
-      if (!remove) return;
-      const [kind, key] = remove.dataset.removeExtraPhoto.split(':');
-      if (kind === 'stored') editingMemoryExtraPhotoIds = editingMemoryExtraPhotoIds.filter((photoId) => photoId !== key);
-      if (kind === 'pending') pendingExtraMemoryBlobs.splice(Number(key), 1);
-      await renderMemoryExtraPreview();
-    });
-    $('#memoryPhotoStrip').addEventListener('click', (event) => {
-      const button = event.target.closest('[data-memory-photo-index]');
-      if (!button) return;
-      const url = activeMemoryPhotoUrls[Number(button.dataset.memoryPhotoIndex)];
-      if (!url) return;
-      $('#memoryModalImage').src = url;
-      $$('#memoryPhotoStrip button').forEach((item) => item.classList.toggle('is-active', item === button));
-    });
-    $('#memoryBackdrop').addEventListener('click', () => closeDialog($('#memoryLayer'), $('#memoryDialog')));
-    $('#closeMemory').addEventListener('click', () => closeDialog($('#memoryLayer'), $('#memoryDialog')));
-    $('#memoryEditorForm').addEventListener('submit', saveMemory);
-    $('#closeMemoryEditor').addEventListener('click', closeMemoryEditor);
-    $('#cancelMemoryEditor').addEventListener('click', closeMemoryEditor);
-    $('#memoryEditorBackdrop').addEventListener('click', closeMemoryEditor);
-    $('#memoryPrev').addEventListener('click', () => stepMemory(-1));
-    $('#memoryNext').addEventListener('click', () => stepMemory(1));
-    $('#editMemory').addEventListener('click', () => activeMemoryId && openMemoryEditor(activeMemoryId));
-    $('#memoryDishLink').addEventListener('click', () => {
-      const dishId = $('#memoryDishLink').dataset.dishId;
-      if (!dishId) return;
-      closeDialog($('#memoryLayer'), $('#memoryDialog'));
-      window.setTimeout(() => window.OURS_APP?.openDish?.(dishId), reducedMotion ? 0 : 180);
-    });
-    $('#memoryEventLink').addEventListener('click', () => {
-      const eventId = $('#memoryEventLink').dataset.eventId;
-      if (!eventId) return;
-      closeDialog($('#memoryLayer'), $('#memoryDialog'));
-      document.dispatchEvent(new CustomEvent('ours:open-event', { detail: { id: eventId } }));
-    });
-    $('#memoryWishLink').addEventListener('click', () => {
-      const wishId = $('#memoryWishLink').dataset.wishId;
-      if (!wishId) return;
-      closeDialog($('#memoryLayer'), $('#memoryDialog'));
-      document.dispatchEvent(new CustomEvent('ours:focus-wish', { detail: { id: wishId } }));
-    });    $('#deleteMemory').addEventListener('click', deleteActiveMemory);
-    let swipeStart = null;
-    $('#memoryDialog').addEventListener('pointerdown', (event) => { swipeStart = event.clientX; });
-    $('#memoryDialog').addEventListener('pointerup', (event) => {
-      if (swipeStart === null) return;
-      const distance = event.clientX - swipeStart;
-      swipeStart = null;
-      if (Math.abs(distance) > 70) stepMemory(distance > 0 ? -1 : 1);
-    });
-    renderMemories();
-  }
   const COOKING_KEY = 'ours-cooking-v1';
   let cooking = store.getJSON(COOKING_KEY, {});
   if (!cooking || typeof cooking !== 'object') cooking = {};
@@ -1267,24 +820,20 @@
     $('#openDataMenu')?.addEventListener('click', () => $('.backup-actions')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' }));
     $('#exportData').addEventListener('click', async () => {
       try {
-        const payload = await store.exportData();
-        const text = JSON.stringify(payload, null, 2);
-        const blob = new Blob([text], { type: 'application/json' });
-        const recordCount = Object.keys(payload.records || {}).length;
-        const photoCount = Object.keys(payload.photos || {}).length;
+        const {blob,count:photoCount} = await store.archive(null,(i,n)=>toast(`正在打包照片 ${i}/${n}`));
         const sizeLabel = blob.size >= 1024 * 1024 ? `${(blob.size / 1024 / 1024).toFixed(2)} MB` : `${Math.max(1, Math.ceil(blob.size / 1024))} KB`;
-        if (!window.confirm(`将导出 ${recordCount} 类本地记录和 ${photoCount} 张照片，约 ${sizeLabel}。备份含私人内容，请只保存在可信设备。继续吗？`)) return;
+        if (!window.confirm(`将导出 本地记录和 ${photoCount} 张照片，约 ${sizeLabel}。备份含私人内容，请只保存在可信设备。继续吗？`)) return;
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `OURS-backup-${todayISO()}.json`;
+        link.download = `OURS-backup-${todayISO()}.zip`;
         link.click();
-        URL.revokeObjectURL(url);
+        setTimeout(()=>URL.revokeObjectURL(url),60000);
         store.markBackupExported?.(blob.size);
         document.dispatchEvent(new CustomEvent('ours:data-changed'));
         toast('备份文件已经准备好。');
-      } catch {
-        toast('导出失败，请稍后再试。');
+      } catch (error) {
+        toast(error.message||'导出失败，请稍后再试。');
       }
     });
     $('#importData').addEventListener('click', () => $('#importDataFile').click());
@@ -1292,11 +841,8 @@
       const file = event.target.files?.[0];
       if (!file) return;
       try {
-        const payload = JSON.parse(await file.text());
-        const recordCount = Object.keys(payload.records || {}).length;
-        const photoCount = Object.keys(payload.photos || {}).length;
-        if (!window.confirm(`将覆盖导入 ${recordCount} 类记录和 ${photoCount} 张照片到当前设备。原有数据会先做回滚快照，确定继续吗？`)) return;
-        await store.importData(payload);
+        if (!window.confirm('恢复将替换本机记录和照片。请先保存当前备份，确认继续吗？')) return;
+        await store.restoreFile(file);
         localStorage.setItem('ours-cloud-notify-guard-v1', '1');
         toast('备份已导入，正在重新打开。');
         window.setTimeout(() => location.reload(), 700);
@@ -1323,7 +869,8 @@
 
   const activeRoute = () => window.OURS_APP_SHELL?.currentRoute?.() || 'today';
   const renderVisibleFeatures = (route = activeRoute()) => {
-    if (route === 'memories') { renderDailyNotes(); renderMemories(); }
+    if (route === 'memories') renderDailyNotes();
+    renderMemories(route);
     if (route === 'plans') renderWishes();
     if (route === 'life') { renderCookingDashboard(); decorateDishCards(); }
   };
@@ -1333,22 +880,14 @@
     if (!Array.isArray(dailyNotes)) dailyNotes = [];
     const storedWishes = store.getJSON(WISH_KEY, null);
     if (Array.isArray(storedWishes)) wishes = storedWishes;
-    memoryOverrides = store.getJSON(MEMORY_KEY, []);
-    if (!Array.isArray(memoryOverrides)) memoryOverrides = [];
     renderVisibleFeatures();
   });
   document.addEventListener('ours:route-changed', (event) => renderVisibleFeatures(event.detail?.route));
 
   function bindFeatureKeyboard() {
     document.addEventListener('keydown', (event) => {
-      if (!$('#memoryLayer').hidden && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
-        event.preventDefault();
-        stepMemory(event.key === 'ArrowLeft' ? -1 : 1);
-        return;
-      }
-      if (event.key !== 'Escape') return;
-      if (!$('#memoryEditorLayer').hidden) closeMemoryEditor();
-      else if (!$('#shoppingLayer').hidden) closeDialog($('#shoppingLayer'), $('#shoppingDrawer'));
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      if (!$('#shoppingLayer').hidden) closeDialog($('#shoppingLayer'), $('#shoppingDrawer'));
       else if (!$('#meetingLayer').hidden) closeDialog($('#meetingLayer'), $('.mini-dialog'));
     });
   }
@@ -1358,7 +897,7 @@
     bindMeeting();
     bindDailyNotes();
     bindWishesEnhanced();
-    bindMemoriesEnhanced();
+    window.OURS_TIME.init();
     bindCooking();
     bindShopping();
     renderVisibleFeatures();

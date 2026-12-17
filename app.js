@@ -784,34 +784,6 @@
       window.setTimeout(() => $('#menu').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' }), 180);
     });
   }
-  function renderMemories() {
-    $('#memoryGrid').innerHTML = config.memories.map((memory, index) => `
-      <button class="memory-card reveal" type="button" data-memory-index="${index}" aria-label="打开回忆：${escapeHTML(memory.title)}">
-        <span class="memory-image"><img src="${escapeHTML(memory.src)}" alt="${escapeHTML(memory.title)}" loading="lazy" /><i>0${index + 1}</i></span>
-        <span class="memory-copy">
-          <small>${escapeHTML(memory.date)} · ${escapeHTML(memory.location)}</small>
-          <strong>${escapeHTML(memory.title)}</strong>
-          <span>${escapeHTML(memory.text)}</span>
-          <b>打开这一刻 ↗</b>
-        </span>
-      </button>
-    `).join('');
-    $$('.memory-card', $('#memoryGrid')).forEach((card) => {
-      card.addEventListener('pointermove', (event) => {
-        if (reducedMotion) return;
-        const rect = card.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width - 0.5;
-        const y = (event.clientY - rect.top) / rect.height - 0.5;
-        card.style.setProperty('--memory-rx', `${y * -3}deg`);
-        card.style.setProperty('--memory-ry', `${x * 3}deg`);
-      });
-      card.addEventListener('pointerleave', () => {
-        card.style.setProperty('--memory-rx', '0deg');
-        card.style.setProperty('--memory-ry', '0deg');
-      });
-    });
-  }
-
   function burstConfetti(x, y) {
     if (reducedMotion) return;
     const layer = document.createElement('div');
@@ -1002,7 +974,6 @@
     updateClock();
     wishes = loadWishes();
     const renderRouteData = (route) => {
-      if (route === 'memories') renderMemories();
       if (route === 'plans') renderWishes();
       if (route === 'life') { renderDishes(); renderCart(); }
     };

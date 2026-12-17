@@ -13,23 +13,19 @@
       title: '今天',
       subtitle: '把今天过好，也把明天放进期待里。',
     },
-    plans: {
-      label: '约会',
-      eyebrow: 'Dates for us',
-      title: '约会',
-      subtitle: '下一次见面、准备事项和共同期待，都认真安排。',
-    },
-    memories: {
-      label: '点滴',
-      eyebrow: 'Our real days',
-      title: '点滴',
-      subtitle: '日常、特别事件、吵架与和好，都是我们一起走过的证据。',
-    },
     life: {
       label: '点菜',
       eyebrow: 'What we eat',
       title: '点菜',
       subtitle: '想吃什么、今晚点什么、一起做哪道菜，都在这里。',
+    },
+    memories: {
+      label: '时光', title: '时光', eyebrow: 'Our days',
+      subtitle: '一起看照片，记下每一天。',
+    },
+    plans: {
+      label: '约会', eyebrow: 'Dates for us', title: '约会',
+      subtitle: '见面的日子、地点和准备事项。',
     },
     us: {
       label: '我们',
@@ -54,9 +50,8 @@
   };
 
   const QUICK_ACTIONS = [
-    { id: 'memory', label: '添加回忆', detail: '照片、地点和那天的心情', icon: ICONS.memories },
+    { id: 'memory', label: '记录今天', detail: '存照片，或只写一句话', icon: ICONS.memories },
     { id: 'event', label: '安排约会', detail: '把下一次见面写进日历', icon: ICONS.plans },
-    { id: 'relationship', label: '记录一件事', detail: '日常、吵架、和好或特别的一天', icon: ICONS.memories },
     { id: 'todo', label: '添加待办', detail: '记下一件想一起完成的小事', icon: ICONS.today },
     { id: 'wish', label: '添加愿望', detail: '想一起完成的一件小事', icon: ICONS.us },
     { id: 'recipe', label: '添加菜谱', detail: '记住想一起做的味道', icon: ICONS.life },
@@ -92,16 +87,6 @@
         { label: '安排下一次约会', action: 'new-event', primary: true },
         { label: '打开提醒', action: 'reminders' },
         { label: '共同待办', action: 'todos' },
-      ],
-    },
-    memories: {
-      kicker: 'Our real days',
-      title: '好的坏的，都是我们<span class="mobile-line-break"><br></span>一起走过的。',
-      copy: '记住开心，也记住吵架之后怎么重新理解彼此。关系不是完美记录，而是每一次愿意继续靠近。',
-      actions: [
-        { label: '记录一件事', action: 'new-relationship', primary: true },
-        { label: '添加照片回忆', action: 'new-memory' },
-        { label: '写今天', action: 'new-note' },
       ],
     },
     life: {
@@ -234,7 +219,7 @@
   const routeSections = {
     today: ['#recent', '#home'],
     plans: ['#schedule', '#wishes'],
-    memories: ['#relationshipLog', '#memories', '#daily'],
+    memories: ['#memories', '#daily'],
     life: ['#menu'],
     us: ['#vault'],
   };
@@ -484,14 +469,8 @@
       todos: () => navigate('plans', 'sharedTodos'),
       gifts: () => navigate('life', 'giftShelf'),
       'new-memory': () => triggerExisting('#addMemory'),
-      'new-relationship': () => {
-        navigate('memories', 'relationshipLog');
-        window.setTimeout(() => document.querySelector('#openRelationshipEntry')?.click(), 260);
-      },
-      'new-note': () => {
-        navigate('memories', 'daily');
-        window.setTimeout(() => $('#dailyNoteInput')?.focus({ preventScroll: true }), 240);
-      },
+      'new-relationship': () => triggerExisting('#addMemory'),
+      'new-note': () => navigate('memories', 'daily'),
       'new-wish': () => {
         navigate('plans', 'wishes');
         window.setTimeout(() => $('#wishInput')?.focus({ preventScroll: true }), 240);

@@ -26,6 +26,7 @@ const methods = {
   ours_my_couple: [], ours_create_couple: ['p_name'], ours_create_invite:['p_couple_id'],
   ours_accept_invite: ['p_token'], ours_pair_status:['p_couple_id','p_synced'],
   ours_push_record:['p_couple_id','p_record_key','p_payload','p_base_version','p_mutation_id','p_notify'],
+  ours_register_photo:['p_couple_id','p_photo_id','p_storage_path','p_content_type'],
   ours_list_photos:['p_couple_id'], ours_list_records:['p_couple_id']
 };
 async function call(id, name, args) {
@@ -40,6 +41,8 @@ async function call(id, name, args) {
 const browser = await chromium.launch({ executablePath:process.env.CHROME_BIN || undefined });
 const root = 'http://127.0.0.1:4192/ours/';
 const errors = [];
+const storage=new Map();
+let refuseUpload=false;
 const photosFail = new Set();
 const shots = 'output/pairing';
 fs.mkdirSync(shots,{recursive:true});
@@ -59,6 +62,16 @@ async function device(index, width) {
     if (path.startsWith('/auth/v1/')) {
       if (path.endsWith('/logout')) return reply({});
       return reply({access_token:'test'+index,expires_in:3600,user:{id,email:`user${index}@example.org`}});
+    }
+    const key=path.split('/').at(-1);
+    if (path.startsWith('/storage/v1/object/sign/')) return reply({signedURL:'/mock-download/'+key});
+    if (path.startsWith('/storage/v1/mock-download/')) {
+      return route.fulfill({status:200,body:storage.get(key),contentType:'image/jpeg',headers:{'access-control-allow-origin':'*'}});
+    }
+    if (path.startsWith('/storage/v1/object/')) {
+      if (refuseUpload) return reply({},503);
+      storage.set(key,req.postDataBuffer());
+      return reply({});
     }
     const rpc=path.split('/').at(-1);
     if (!Object.hasOwn(methods,rpc)) return reply([]);
@@ -182,6 +195,49 @@ try {
     await guest.waitForTimeout(100);
     assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'menu overflow '+width);
   }
+  for (const page of [chef,guest]) {
+    await page.goto(root+'#/us');
+    await idle(page);
+    await page.uncheck('#cloudAutoSync');
+  }
+  await guest.waitForTimeout(1100);
+  for (const page of [chef,guest]) {
+    await page.goto(root+'#/memories');
+    await page.click('#addMemory');
+    await page.fill('#timeForm [name=text]',page===chef?'一起吃晚饭':'拍下了今天');
+    if (page===guest) {
+      await page.setInputFiles('#timeFiles',{name:'a.jpg',mimeType:'image/jpeg',buffer:fs.readFileSync('assets/pig-icon.jpg')});
+      await page.waitForSelector('#timePreview img');
+    }
+    await page.click('#timeForm button[type=submit]');
+    await page.waitForSelector('#timeForm',{state:'hidden'});
+  }
+  const sync=page=>page.evaluate(()=>window.OURS_CLOUD.syncNow({manual:true}));
+  assert.equal(await sync(chef),true);
+  refuseUpload=true;
+  assert.equal(await sync(guest),false);
+  assert.equal(storage.size,0);
+  assert.equal(await guest.evaluate(()=>window.OURS_CLOUD.isTimeSynced()),false);
+  refuseUpload=false;
+  assert.equal(await sync(guest),true);
+  assert.equal(storage.size,1);
+  assert.equal(await sync(chef),true);
+  for (const page of [chef,guest]) {
+    assert.deepEqual(await page.evaluate(()=>window.OURS_TIME.all().map(m=>m.text).sort()),['一起吃晚饭','拍下了今天']);
+    assert.equal(await page.evaluate(()=>window.OURS_CLOUD.getStatus().conflicts),0);
+    assert.equal(await page.evaluate(async()=>(await window.OURS_STORE.listPhotos()).length),1);
+    assert.equal(await page.evaluate(()=>window.OURS_CLOUD.isTimeSynced()),true);
+  }
+  for (const page of [chef,guest]) {
+    await page.click('.story-open:has-text("一起吃晚饭")');
+    await page.fill('#timeComment input',page===chef?'明天也做':'好吃');
+    await page.click('#timeComment button');
+  }
+  for (const page of [chef,guest,chef]) assert.equal(await sync(page),true);
+  for (const page of [chef,guest]) {
+    assert.deepEqual(await page.evaluate(()=>window.OURS_TIME.all().find(m=>m.text==='一起吃晚饭').comments.map(c=>c.text).sort()),['好吃','明天也做']);
+  }
+  console.log('PASS: simultaneous stories and comments, failed upload, retry, photo download on partner device');
   assert.deepEqual(errors,[]);
   console.log('PASS: QR decode, pending invite, signup, roles, membership, denied third user, replay, failed photo sync, timestamps, order receipt, reload');
 } catch(error) {

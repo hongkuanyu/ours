@@ -625,7 +625,7 @@
     const pendingWish = api.getWishes().filter((wish) => !wish.done).sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')))[0];
     const memory = api.getAllMemories().find((item) => !item.seed || item.updatedAt);
     const relationshipEntries = store.getJSON('ours-relationship-log-v1', []);
-    const latestRelationship = Array.isArray(relationshipEntries) ? [...relationshipEntries].filter((item) => item && item.title && item.date).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] : null;
+    const latestRelationship = memory;
     const relationshipTypeLabel = { daily: '日常', date: '约会', fight: '吵架', repair: '和好', special: '特别' };
     const profile = store.getJSON('ours-profile-v1', {}) || {};
     const config = window.OURS_CONFIG;
@@ -643,7 +643,7 @@
         <small>${next ? `${formatDate(next.date)}${next.startTime && !next.allDay ? ` · ${escapeHTML(next.startTime)}` : ''}${next.placeName ? ` · ${escapeHTML(next.placeName)}` : ''}` : '把想见面的日子写进日程'}</small>
       </button>
       <button class="today-card" type="button" data-home-action="relationship">
-        <span>最近的关系记录</span><strong>${latestRelationship ? escapeHTML(latestRelationship.title) : '还没有写下今天'}</strong>
+        <span>最近的时光</span><strong>${latestRelationship ? escapeHTML(latestRelationship.title) : '还没有写下今天'}</strong>
         <small>${latestRelationship ? `${relationshipTypeLabel[latestRelationship.type] || '记录'} · ${escapeHTML(latestRelationship.date)}` : '开心、吵架、和好都可以记下'}</small>
       </button>
       <button class="today-card" type="button" data-home-action="reminders">
@@ -659,7 +659,7 @@
         <span>待完成愿望</span><strong>${pendingWish ? escapeHTML(pendingWish.title) : '还没有愿望'}</strong><small>${pendingWish?.date ? `计划 ${escapeHTML(pendingWish.date)}` : '写一件想一起做的事'}</small>
       </button>
       <button class="today-card today-card-memory" type="button" data-home-action="memory">
-        <span>最近的真实回忆</span><strong>${memory ? escapeHTML(memory.title) : '相册还没有照片'}</strong><small>${memory ? `${escapeHTML(memory.date)} · ${escapeHTML(memory.location || '我们的回忆')}` : '添加第一段回忆'}</small>
+        <span>最近的时光</span><strong>${memory ? escapeHTML(memory.title) : '相册还没有照片'}</strong><small>${memory ? `${escapeHTML(memory.date)} · ${escapeHTML(memory.location || '我们的回忆')}` : '添加第一段回忆'}</small>
       </button>`;
     const meta = store.getJSON(BACKUP_META_KEY, null);
     const hasData = Boolean(memory || events.length || api.getWishes().some((wish) => wish.createdAt) || shopping.length || (Array.isArray(relationshipEntries) && relationshipEntries.length));
@@ -713,7 +713,16 @@
 
   function collectSearchItems() {
     const results = [];
-api.getAllMemories().filter((memory) => !memory.seed || memory.updatedAt).forEach((memory) => results.push({ type: 'memory', id: memory.id, title: memory.title, subtitle: `${memory.date} · ${memory.location || '回忆'} · ${memory.text || ''}`, date: memory.date, status: memory.favorite ? '已收藏' : '已保存', searchText: `${memory.title} ${memory.location || ''} ${memory.text || ''} ${Array.isArray(memory.tags) ? memory.tags.join(' ') : ''}` }));
+    api.getAllMemories().forEach(memory => {
+      const tags = Array.isArray(memory.tags) ? memory.tags : [];
+      const comments = Array.isArray(memory.comments) ? memory.comments.map(c=>c.text) : [];
+      results.push({
+        type:'memory', id:memory.id, title:memory.title, date:memory.date,
+        subtitle:[memory.date, memory.album, memory.location, memory.text].filter(Boolean).join(' · '),
+        status:memory.favorite ? '已收藏' : '已保存',
+        searchText:[memory.repair,...tags,...comments].filter(Boolean).join(' ')
+      });
+    });
     api.allDishes().forEach((dish) => results.push({ type: 'dish', id: dish.id, title: dish.name, subtitle: `${dish.category} · ${dish.ingredients.join(' · ')}`, date: '', status: dish.category, searchText: `${dish.name} ${dish.en || ''} ${dish.category} ${dish.desc || ''} ${dish.ingredients.join(' ')} ${dish.flavor || ''}` }));
     api.getWishes().forEach((wish) => results.push({ type: 'wish', id: wish.id, title: wish.title, subtitle: wish.note || wish.date || '共同愿望', date: wish.date || '', status: wish.done ? '已完成' : '待完成', searchText: `${wish.title} ${wish.note || ''} ${wish.date || ''}` }));
     const searchTodos = store.getJSON(TODOS_KEY, []);
@@ -725,9 +734,6 @@ api.getAllMemories().filter((memory) => !memory.seed || memory.updatedAt).forEac
     events.forEach((event) => results.push({ type: 'event', id: event.id, title: event.title, subtitle: `${event.date} · ${event.placeName || event.address || '地点待定'} · ${eventStatusLabel(event)}`, date: event.date, status: eventStatusLabel(event), searchText: `${event.title} ${event.placeName || ''} ${event.address || ''} ${event.notes || ''} ${eventStatusLabel(event)}` }));
     const notes = store.getJSON('ours-daily-notes-v1', []);
     if (Array.isArray(notes)) notes.forEach((note) => results.push({ type: 'note', id: note.id, title: note.text.slice(0, 36), subtitle: `${note.date} · 每日心里话`, date: note.date || '', status: '日记', searchText: `${note.text} ${note.date || ''}` }));
-    const relationshipLog = store.getJSON('ours-relationship-log-v1', []);
-    const relationshipLabels = { daily: '日常', date: '约会', fight: '吵架', repair: '和好', special: '特别事件' };
-    if (Array.isArray(relationshipLog)) relationshipLog.forEach((item) => results.push({ type: 'relationship', id: item.id, title: item.title, subtitle: `${relationshipLabels[item.type] || '关系记录'} · ${item.date} · ${item.details || '我们的真实一天'}`, date: item.date || '', status: relationshipLabels[item.type] || '关系记录', searchText: `${item.title} ${item.details || ''} ${item.repair || ''} ${item.date || ''} ${relationshipLabels[item.type] || ''}` }));
     const dishes = api.allDishes();
     const cooking = api.getCooking();
     dishes.forEach((dish) => (cooking[dish.id]?.logs || []).forEach((log) => results.push({ type: 'cooking', id: log.id, title: dish.name, subtitle: `${log.date} · ${log.rating || '—'} 分 · ${log.notes || '做菜记录'}`, date: log.date, status: '已烹饪', searchText: `${dish.name} ${log.notes || ''} ${log.feedback || ''} ${log.date}`, dishId: dish.id })));
@@ -764,7 +770,7 @@ api.getAllMemories().filter((memory) => !memory.seed || memory.updatedAt).forEac
       container.innerHTML = '<div class="empty-state"><strong>没有找到相关记录</strong><p>可以换一个关键词，或放宽类型和日期筛选。</p></div>';
       return;
     }
-    const typeLabels = { memory: '回忆', relationship: '关系', dish: '菜谱', wish: '愿望', event: '约会', note: '心里话', cooking: '做菜记录', todo: '待办', gift: '礼物', preference: '喜好' };
+    const typeLabels = { memory: '时光', dish: '菜谱', wish: '愿望', event: '约会', note: '心里话', cooking: '做菜记录', todo: '待办', gift: '礼物', preference: '喜好' };
     container.innerHTML = results.map((item) => `<button class="search-result" type="button" data-search-type="${item.type}" data-search-id="${escapeHTML(item.id)}" ${item.dishId ? `data-search-dish="${escapeHTML(item.dishId)}"` : ''}><span>${typeLabels[item.type]}</span><div><strong>${highlightText(item.title, query)}</strong><small>${highlightText(item.subtitle, query)}</small></div><b>${escapeHTML(item.date || '')}</b></button>`).join('');
   }
 
@@ -785,15 +791,6 @@ api.getAllMemories().filter((memory) => !memory.seed || memory.updatedAt).forEac
     const id = button.dataset.searchId;
     closeSearch();
     if (type === 'memory') api.openMemoryById(id);
-    if (type === 'relationship') {
-      window.OURS_APP_SHELL?.navigate('memories', 'relationshipLog');
-      window.setTimeout(() => {
-        const item = document.querySelector(`[data-relationship-id="${CSS.escape(id)}"]`);
-        item?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        item?.classList.add('is-search-target');
-        window.setTimeout(() => item?.classList.remove('is-search-target'), 1800);
-      }, 280);
-    }
     if (type === 'dish') window.OURS_APP?.openDish?.(id);
     if (type === 'event') window.setTimeout(() => openEventEditor(id), 120);
     if (type === 'todo') {

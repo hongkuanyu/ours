@@ -11,12 +11,12 @@ if (!outDir.startsWith(root + path.sep)) throw new Error('Refusing to write outs
 
 const cssFiles = [
   'styles.css', 'third-pass.css', 'life-tools.css', 'app-shell.css', 'liquid-dock.css',
-  'together-plus.css', 'relationship-log.css', 'cloud-sync.css', 'notification-center.css',
+  'together-plus.css', 'relationship-log.css', 'cloud-sync.css', 'notification-center.css', 'time.css',
 ];
 const jsFiles = [
   'config.js', 'cloud-config.js', 'menu-extra.js', 'store.js', 'profile.js', 'app.js',
-  'features.js', 'second-pass.js', 'third-pass.js', 'life-tools.js', 'liquid-dock.js',
-  'app-shell.js', 'relationship-log.js', 'together-plus.js', 'node_modules/qrcode-generator/dist/qrcode.js',
+  'relationship-log.js', 'time.js', 'features.js', 'second-pass.js', 'third-pass.js', 'life-tools.js', 'liquid-dock.js',
+  'app-shell.js', 'together-plus.js', 'node_modules/qrcode-generator/dist/qrcode.js',
   'pairing.js', 'cloud-sync.js', 'notification-center.js',
 ];
 
@@ -67,6 +67,9 @@ for (const file of ['manifest.webmanifest', 'robots.txt', '.nojekyll']) {
 }
 copyTree(path.resolve(root, 'assets'), path.join(outDir, 'assets'));
 
+const vendor='node_modules/@zip.js/zip.js';
+fs.copyFileSync(path.join(vendor,'dist/zip-core.min.js'),path.join(outDir,'assets/zip-core.min.js'));
+fs.copyFileSync(path.join(vendor,'LICENSE'),path.join(outDir,'assets/zip-license.txt'));
 const assetFiles = [];
 function collectAssets(dir, prefix = '') {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -75,7 +78,7 @@ function collectAssets(dir, prefix = '') {
     else assetFiles.push(`./assets/${rel}`);
   }
 }
-collectAssets(path.join(root, 'assets'));
+collectAssets(path.join(outDir, 'assets'));
 assetFiles.sort();
 const bundleFiles = ['bundle.css', 'bundle.js'];
 const hash = crypto.createHash('sha256');

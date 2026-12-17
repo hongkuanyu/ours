@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { chromium } from 'playwright';
+fs.mkdirSync('output/time',{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined});
+const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
+page.setDefaultTimeout(4000);
+const errors=[];
+page.on('pageerror',e=>{errors.push(e.message); console.error(e.message)});
+page.on('dialog',d=>d.accept());
+await page.route('**/*',r=>{
+  const url=new URL(r.request().url());
+  if(url.hostname!=='127.0.0.1')return r.abort();
+  const path='_site/'+(url.pathname.slice(1)||'index.html');
+  return fs.existsSync(path)?r.fulfill({path}):r.abort();
+});
+const snap=async name=>{
+  await page.waitForTimeout(500);
+  await page.screenshot({path:'output/time/'+name+'.png'});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name);
+};
+const click=s=>page.locator(s).first().click();
+const items=()=>page.evaluate(()=>window.OURS_TIME.all());
+const file={name:'sample.jpg',mimeType:'image/jpeg',buffer:fs.readFileSync('assets/pig-icon.jpg')};
+try {
+  await page.goto('http://127.0.0.1:4197/#/today');
+  await snap('today');
+  await click('.app-liquid-dock [data-app-route="memories"]');
+  await snap('empty');
+  await click('#addMemory');
+  await snap('editor');
+  await page.check('[name=original]');
+  await page.setInputFiles('#timeFiles',Array(12).fill(file));
+  await page.waitForFunction(()=>document.querySelectorAll('#timePreview img').length===12);
+  await click('#timeForm button[type=submit]');
+  await page.waitForSelector('#storyDialog',{state:'hidden'});
+  await page.reload();
+  await snap('feed');
+  assert.equal((await items())[0].photoIds.length,11);
+  assert.equal(await page.evaluate(async()=> (await window.OURS_STORE.listPhotos())[0].blob.size),file.buffer.length);
+  await click('[data-view=wall]');
+  assert.equal(await page.locator('.photo-wall img').count(),12);
+  await snap('wall');
+  const backup=await page.evaluate(async()=>{
+    const store=window.OURS_STORE;
+    const {blob}=await store.archive();
+    const before=await store.listPhotos();
+    localStorage.removeItem('ours-memories-v1');
+    await store.deletePhoto(before[0].id);
+    await store.restoreFile(new File([blob],'test.zip'));
+    return [window.OURS_TIME.all().length,(await store.listPhotos()).length];
+  });
+  assert.deepEqual(backup,[1,12]);
+  await click('[data-pick]');
+  assert.ok(await page.isDisabled('[data-pack]'));
+  await click('.photo-wall button');
+  assert.match(await page.innerText('[data-pack]'),/1 张/);
+  const download=page.waitForEvent('download');
+  await click('[data-pack]');
+  const result=await download;
+  assert.match(result.suggestedFilename(),/zip$/);
+  const {ZipReader,Uint8ArrayReader}=await import('@zip.js/zip.js');
+  const pack=new ZipReader(new Uint8ArrayReader(fs.readFileSync(await result.path())));
+  assert.equal((await pack.getEntries()).length,1);
+  await pack.close();
+  await click('[data-pick]');
+  await click('.photo-wall button');
+  await page.waitForSelector('#photoViewer img');
+  await click('[data-move="1"]');
+  await click('#photoViewer [data-story]');
+  await page.fill('#timeComment input','下次还要一起去');
+  await click('#timeComment button');
+  await click('[data-star]');
+  await click('[data-edit]');
+  await page.fill('[name=title]','那天下午');
+  await page.fill('#timeForm [name=album]','周末出游');
+  await click('[data-remove="1"]');
+  await click('#timeForm button[type=submit]');
+  await page.waitForSelector('#storyDialog',{state:'hidden'});
+  assert.equal((await items())[0].comments[0].text,'下次还要一起去');
+  await click('[data-view=month]');
+  await snap('month');
+  await click('.story-open');
+  await click('[data-trash]');
+  assert.equal((await items()).length,0);
+  await click('[data-recycle]');
+  await click('[data-restore]');
+  assert.equal((await items()).length,1);
+  await click('#addMemory');
+  await page.fill('[name=text]','一起去吃饭');
+  await page.selectOption('[name=type]','repair');
+  await page.fill('[name=repair]','说开了');
+  await click('#timeForm button[type=submit]');
+  await page.evaluate(()=>{
+    localStorage.setItem('ours-relationship-log-v1',JSON.stringify([{id:'old',date:'2026-10-25',type:'date',title:'旧日记',details:'以前的事'}]));
+  });
+  await page.reload();
+  assert.equal((await items()).length,3);
+  await click('#timeBody [data-story="log-old"]');
+  await click('[data-edit]');
+  await page.setInputFiles('#timeFiles',file);
+  await page.waitForSelector('#timePreview img');
+  await click('#timeForm button[type=submit]');
+  assert.equal((await items()).length,3);
+  for (const width of [320,390,768,1440]) {
+    await page.setViewportSize({width,height:844});
+    await snap('time-'+width);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await click('.app-liquid-dock [data-app-route="today"]');
+  await page.waitForFunction(()=>[...document.querySelectorAll('.story-recent img')].every(el=>el.naturalWidth>0));
+  await snap('home');
+  assert.equal(await page.locator('#recentStories .media-error').count(),0);
+  await click('#appSearchButton');
+  await page.waitForSelector('#globalSearchInput:visible');
+  for (const term of ['以前的事','周末出游','下次还要一起去']) {
+    await page.fill('#globalSearchInput',term);
+    await page.waitForFunction(term=>document.querySelector('#searchResults [data-search-type=memory]')?.innerText.includes(term==='以前的事'?'旧日记':'那天下午'),term);
+  }
+  await click('#searchResults [data-search-type=memory]');
+  await page.waitForSelector('#timeComment');
+  assert.deepEqual(errors,[]);
+  console.log('PASS: photos, text, legacy, original bytes, edit, restore, calendar, wall, comments, layouts');
+} catch(e) {await snap('error');throw e;}
+finally{await browser.close();}
