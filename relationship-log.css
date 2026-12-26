@@ -134,7 +134,7 @@
 
 .relationship-entry[data-relationship-type="date"] { --type-accent: var(--app-wine); }
 .relationship-entry[data-relationship-type="fight"] { --type-accent: #a14e45; }
-.relationship-entry[data-relationship-type="repair"] { --type-accent: var(--app-sage); }
+.relationship-entry[data-relationship-type="repair"] { --type-accent: var(--app-status); }
 .relationship-entry[data-relationship-type="special"] { --type-accent: #9470a1; }
 
 .relationship-entry > time {

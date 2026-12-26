@@ -210,7 +210,7 @@ body[data-table-role] .app-view--life .app-page-intro{
 .app-view--life .menu-caption h2 {color:#fffbf2}
 .app-view--life .meal-stage {display:inline-flex;align-items:center;gap:5px;color:#ffebc8;background:#e3a97b26;font:500 12px var(--sans);padding:5px 10px;border-radius:18px}
 .meal-stage:before {content:"";width:6px;height:6px;border-radius:4px;background:#efb582}
-.meal-stage[data-stage=ready]:before{background:#c4e4b8}
+.meal-stage[data-stage=ready]:before{background:var(--app-status)}
 body[data-table-role] .app-view--life .app-page-intro-copy .table-order{color:#fae6df;max-width:46em}
 .app-view--life .app-page-intro-copy>small {display:block;margin-top:6px;color:#f9ddc1;font-size:12px}
 .app-view--life .table-order em{display:block;font:400 13px/1.55 var(--sans);color:#ffddaf;margin-top:4px}

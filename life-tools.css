@@ -42,7 +42,7 @@
 .calendar-event { display: grid; gap: 2px; width: 100%; padding: 5px 6px; border-left: 2px solid var(--wine); border-radius: 3px; color: var(--ink-text); background: rgba(114,47,66,.08); text-align: left; }
 .calendar-event span { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-event small { color: var(--muted); font-size: 9px; }
-.calendar-event.status-confirmed { border-left-color: var(--moss); background: rgba(111,123,99,.1); }
+.calendar-event.status-confirmed { border-left-color: var(--app-status); background: var(--app-status-soft); }
 .calendar-event.status-completed { border-left-color: var(--gold); opacity: .75; }
 .calendar-event.status-cancelled { border-left-color: var(--muted); opacity: .55; }
 .schedule-list { display: grid; gap: 12px; }

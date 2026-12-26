@@ -9,7 +9,6 @@
   --wine: #8f2d26;
   --wine-bright: #c25648;
   --gold: #d1aa6b;
-  --moss: #6f7b63;
   --line: rgba(241, 233, 219, 0.16);
   --line-strong: rgba(241, 233, 219, 0.32);
   --serif: "Bodoni 72", Didot, "Iowan Old Style", "Songti SC", STSong, serif;
@@ -948,7 +947,7 @@ body.cursor-active .cursor-ring {
   border-top: 1px solid var(--line);
   background:
     radial-gradient(circle at 14% 70%, rgba(143, 45, 38, 0.12), transparent 34%),
-    radial-gradient(circle at 82% 24%, rgba(111, 123, 99, 0.08), transparent 28%);
+    radial-gradient(circle at 82% 24%, rgba(102, 128, 159, 0.08), transparent 28%);
 }
 .ritual-grid {
   display: grid;
@@ -1635,7 +1634,6 @@ body.cursor-active .cursor-ring {
   --wine-bright: #a34f63;
   --rose: #e7b9bb;
   --gold: #b99b6b;
-  --sage: #8da093;
   --cream: #302629;
   --cream-soft: #67595e;
   --muted: #8d7f83;
@@ -1681,7 +1679,6 @@ body::after {
   --gold: #d0ad76;
   --wine: #8e3d51;
   --wine-bright: #c56e82;
-  --moss: #8da093;
   color: var(--cream);
 }
 .menu-section::before {
@@ -1935,7 +1932,7 @@ body::after {
   color: var(--ink-text);
   background:
     radial-gradient(circle at 12% 60%, rgba(231, 185, 187, .24), transparent 30%),
-    radial-gradient(circle at 90% 22%, rgba(141, 160, 147, .13), transparent 26%),
+    radial-gradient(circle at 90% 22%, rgba(102, 128, 159, .13), transparent 26%),
     var(--paper-deep);
 }
 .ritual-copy > .section-aside { color: var(--cream-soft); }
@@ -2011,7 +2008,7 @@ body::after {
   letter-spacing: .04em;
 }
 .dish-status[data-status="practice"] { color: #f0c4b0; border-color: rgba(197, 110, 130, .48); }
-.dish-status[data-status="done"] { color: #b9d6bf; border-color: rgba(141, 160, 147, .55); }
+.dish-status[data-status="done"] { color: var(--app-status); border-color: transparent; background: var(--app-status-soft); }
 .dish-favorite-label { color: var(--wine-bright); border-color: rgba(197, 110, 130, .35); }
 .dish-card.is-favorite .dish-favorite-label { background: rgba(197, 110, 130, .12); }
 .dish-card.is-custom::after {

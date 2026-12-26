@@ -369,7 +369,7 @@ body .app-view--life .app-page-intro:after{opacity:.22}
 #daily .daily-note-actions [data-note-delete]{width:44px;font-size:20px}
 
 /* 暮蓝与莓红 · the cover, photos and shared plans lead each screen */
-body.app-shell-ready{--base:#223349;--berry:#9f4856;--ok:#336c5d;--wait:#8c5324;--paper:var(--app-paper);--ink:var(--app-ink);--cream-soft:var(--app-ink-soft);--cream:var(--app-ink)}
+body.app-shell-ready{--base:#223349;--berry:#9f4856;--wait:#8c5324;--paper:var(--app-paper);--ink:var(--app-ink);--cream-soft:var(--app-ink-soft);--cream:var(--app-ink)}
 body.app-shell-ready :is(.app-topbar .app-quick-trigger,.app-view .primary-button,#writeWish,#wishForm button,#eventForm .editor-actions .primary-button,#submitOrder,#viewSavedMeal,.time-add){background:var(--base);color:white;border:none}
 body .app-view .section-switch{margin-bottom:14px;gap:24px}
 body .app-topbar h1{font-weight:650}
@@ -385,7 +385,7 @@ body #usPortrait .us-names strong{overflow-wrap:anywhere}
 #todayCover .cover-change svg{width:19px;height:19px}
 #todayCover .time-primary button{min-height:56px}
 #todayCover .time-primary svg{color:var(--berry)}
-.sync-line{display:flex;gap:6px 12px;flex-wrap:wrap;justify-content:space-between;align-items:center;width:100%;margin:0 0 10px;padding:6px 0;min-height:44px;background:none;text-align:left;color:var(--ok);font:500 13px var(--sans)}
+.sync-line{display:flex;gap:6px 12px;flex-wrap:wrap;justify-content:space-between;align-items:center;width:100%;margin:0 0 10px;padding:6px 0;min-height:44px;background:none;text-align:left;color:var(--app-status);font:500 13px var(--sans)}
 .sync-line span:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin:0 7px 1px 0}
 .sync-line small{font-size:12px;color:var(--app-muted)}
 .sync-line[data-status=pending]{color:var(--wait)}
@@ -415,7 +415,8 @@ body[data-table-role] .app-view--life .has-ticket .app-page-intro-actions button
 body[data-table-role] .app-view--life .has-ticket .app-page-intro-actions button:not(.is-primary){background:white}
 body[data-table-role] .app-view--life .has-ticket .app-page-intro-copy :is(h2,small,.table-order,em,.ticket-sync,.table-recipes button){color:var(--app-ink)}
 .app-view--life .has-ticket #appViewTitle-life{font:650 20px var(--sans);letter-spacing:0}
-.app-view--life .has-ticket .meal-stage{background:white;color:var(--ok)}
+.app-view--life .has-ticket .meal-stage{background:white;color:var(--app-status)}
+.app-view--life .has-ticket .meal-stage[data-stage=sent]{color:var(--wait)}
 .app-view--life .has-ticket .table-recipes button{color:var(--berry);text-decoration:underline}
 #menu .menu-search{background:white;border:1px solid var(--app-line);color:var(--app-muted)}
 #menu .menu-toolbar .menu-tools #chefPick{background:var(--rose);color:var(--berry)}

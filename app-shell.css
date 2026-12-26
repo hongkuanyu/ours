@@ -10,7 +10,8 @@ body.app-shell-ready { overflow-anchor: none;
   --app-muted: #8a7a7e;
   --app-wine: #722f42;
   --app-gold: #b99b6b;
-  --app-sage: #7a8d80;
+  --app-status: #49627e;
+  --app-status-soft: #eaf0f6;
   --app-line: rgba(48, 38, 41, .11);
   --app-line-strong: rgba(48, 38, 41, .2);
   --app-shadow-soft: 0 18px 54px rgba(48, 38, 41, .08);
@@ -143,7 +144,7 @@ body.app-shell-ready .page-mask {
 .app-rail-nav strong { display: block; font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .app-rail-nav small { display: block; margin-top: 3px; overflow: hidden; color: var(--app-muted); font-size: 9px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .app-sidebar-foot { display: flex; align-items: flex-start; gap: 10px; margin-top: auto; padding: 16px 12px; border: 1px solid var(--app-line); border-radius: 18px; background: rgba(255,255,255,.34); }
-.app-mode-dot { width: 8px; height: 8px; flex: 0 0 auto; margin-top: 5px; border-radius: 50%; background: var(--app-sage); box-shadow: 0 0 0 5px rgba(122,141,128,.12); }
+.app-mode-dot { width: 8px; height: 8px; flex: 0 0 auto; margin-top: 5px; border-radius: 50%; background: var(--app-status); box-shadow: 0 0 0 4px var(--app-status-soft); }
 .app-sidebar-foot strong { display: block; color: var(--app-ink); font-size: 11px; font-weight: 600; }
 .app-sidebar-foot small { display: block; margin-top: 3px; color: var(--app-muted); font-size: 9px; line-height: 1.5; }
 .app-workspace { min-height: 100dvh; margin-left: var(--app-rail); }
@@ -214,7 +215,7 @@ html.motion-ready .app-view .hero-stage { opacity: 1 !important; filter: none !i
   box-shadow: 0 0 0 34px rgba(185,155,107,.025), 0 0 0 82px rgba(185,155,107,.018);
   pointer-events: none;
 }
-.app-view--plans .app-page-intro { background: radial-gradient(500px 260px at 8% -20%, rgba(255,255,255,.92), transparent 62%), radial-gradient(330px 220px at 94% 20%, rgba(141,160,147,.2), transparent 72%), linear-gradient(135deg, rgba(255,252,247,.92), rgba(239,237,227,.72)); }
+.app-view--plans .app-page-intro { background: radial-gradient(500px 260px at 8% -20%, rgba(255,255,255,.92), transparent 62%), radial-gradient(330px 220px at 94% 20%, rgba(102,128,159,.2), transparent 72%), linear-gradient(135deg, rgba(255,252,247,.92), rgba(239,237,227,.72)); }
 .app-view--memories .app-page-intro { background: radial-gradient(500px 260px at 8% -20%, rgba(255,255,255,.92), transparent 62%), radial-gradient(330px 220px at 94% 20%, rgba(185,155,107,.2), transparent 72%), linear-gradient(135deg, rgba(255,252,247,.92), rgba(244,234,227,.72)); }
 .app-view--life .app-page-intro { background: radial-gradient(500px 260px at 8% -20%, rgba(255,255,255,.92), transparent 62%), radial-gradient(330px 220px at 94% 20%, rgba(231,185,187,.18), transparent 72%), linear-gradient(135deg, rgba(255,252,247,.94), rgba(241,231,221,.76)); }
 .app-view--us .app-page-intro { background: radial-gradient(500px 260px at 8% -20%, rgba(255,255,255,.92), transparent 62%), radial-gradient(330px 220px at 94% 20%, rgba(114,47,66,.16), transparent 72%), linear-gradient(135deg, rgba(255,252,247,.92), rgba(239,228,231,.68)); }
@@ -270,7 +271,7 @@ html.motion-ready .app-view .hero-stage { opacity: 1 !important; filter: none !i
 .app-view--today .recent-grid { gap: 12px; }
 .app-view--today .recent-item { min-height: 142px; border-radius: 24px; background: rgba(255,253,249,.6); }
 .app-view--today .mobile-hero-dates { background: rgba(255,255,255,.4); }.app-view--plans #schedule,
-.app-view--plans #wishes { background: radial-gradient(circle at 100% 0%, rgba(141,160,147,.12), transparent 31%), rgba(255,253,249,.7); }
+.app-view--plans #wishes { background: radial-gradient(circle at 100% 0%, rgba(102,128,159,.12), transparent 31%), rgba(255,253,249,.7); }
 .app-view--plans .schedule-heading { align-items: flex-end; margin-bottom: 24px; }
 .app-view--plans .schedule-heading .display-title { font-size: clamp(30px,3.4vw,46px); }
 .app-view--plans .ritual-grid { gap: clamp(24px,4vw,60px); }

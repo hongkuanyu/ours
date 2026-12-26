@@ -3,7 +3,7 @@
 .cloud-sync .app-module-heading { flex-direction: row; align-items: center; gap: 8px; padding-bottom: 14px; }
 .cloud-sync .app-module-heading h2 { font-size: clamp(24px, 4vw, 36px); line-height: 1.3; }
 .cloud-status { color: var(--app-wine); font-size: 13px; }
-.cloud-status[data-state="connected"] { color: #41664e; }
+.cloud-status[data-state="connected"] { color: var(--app-status); }
 .cloud-status[data-state="connected"]::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; }
 .cloud-body, .cloud-pair-card, .cloud-auth-form, .cloud-form-intro, .pair-log { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
 .cloud-form-intro { gap: 6px; }

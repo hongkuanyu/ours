@@ -774,7 +774,7 @@
     if (reducedMotion) return;
     const layer = document.createElement('div');
     layer.className = 'confetti-layer';
-    const colors = ['#d9b36f', '#efe2c7', '#8b322c', '#6f7c63'];
+    const colors = ['#d9b36f', '#efe2c7', '#8b322c', '#7088a4'];
     for (let index = 0; index < 26; index += 1) {
       const piece = document.createElement('i');
       piece.style.setProperty('--x', `${x}px`);
