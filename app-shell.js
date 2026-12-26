@@ -11,31 +11,38 @@
       label: '今天',
       eyebrow: 'Today, together',
       title: '今天',
-      subtitle: '把今天过好，也把明天放进期待里。',
+      subtitle: '今天的留言、菜单和见面计划',
     },
     life: {
-      label: '点菜',
+      label: '吃饭',
       eyebrow: 'What we eat',
-      title: '点菜',
-      subtitle: '想吃什么、今晚点什么、一起做哪道菜，都在这里。',
+      title: '吃饭',
+      subtitle: '选菜、采购和做饭',
     },
     memories: {
       label: '时光', title: '时光', eyebrow: 'Our days',
-      subtitle: '一起看照片，记下每一天。',
+      subtitle: '照片和心里话',
     },
     plans: {
-      label: '约会', eyebrow: 'Dates for us', title: '约会',
-      subtitle: '见面的日子、地点和准备事项。',
+      label: '期待', eyebrow: 'Dates for us', title: '期待',
+      subtitle: '约会、待办和愿望',
     },
     us: {
       label: '我们',
       eyebrow: 'Just the two of us',
       title: '我们',
-      subtitle: '共同愿望、秘密、小档案、云同步与只属于两个人的设置。',
+      subtitle: '喜好、礼物和双人空间',
     },
   };
 
   const ICONS = {
+    camera: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.8"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3c4 0 6 10 10 10h4m-3-3 3 3-3 3M4 17h3c1.1 0 2-.7 3.2-2.2m3.7-5.6C15 8 15.9 7 17 7h4m-3-3 3 3-3 3"/></svg>',
+    todo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8 12 3 3 5-6"/></svg>',
+    letter: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m3.5 7 7.2 5.5a2 2 0 0 0 2.6 0L20.5 7"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.5V12l3.5 2.1"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>',
+    fork: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18.5h20M4 15.5a8 8 0 0 1 16 0H4Zm8-8v-2m-1.4 0h2.8"/></svg>',
     today: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v2.1M12 18.7v2.1M20.8 12h-2.1M5.3 12H3.2M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5M18.2 18.2l-1.5-1.5M7.3 7.3 5.8 5.8"/><circle cx="12" cy="12" r="4.1"/></svg>',
     plans: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.4" width="16" height="14.4" rx="3"/><path d="M8 3.6v3.4M16 3.6v3.4M4 9.6h16M8.2 13.3h2.1M13.7 13.3h2.1M8.2 16.5h2.1"/></svg>',
     memories: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m5.7 16 3.7-3.5 3 2.7 2.1-1.9 3.8 3.2"/></svg>',
@@ -52,10 +59,10 @@
   const QUICK_ACTIONS = [
     { id: 'memory', label: '记录今天', detail: '存照片，或只写一句话', icon: ICONS.memories },
     { id: 'event', label: '安排约会', detail: '把下一次见面写进日历', icon: ICONS.plans },
-    { id: 'todo', label: '添加待办', detail: '记下一件想一起完成的小事', icon: ICONS.today },
+    { id: 'todo', label: '添加待办', detail: '列出要准备的事', icon: ICONS.todo },
     { id: 'wish', label: '添加愿望', detail: '想一起完成的一件小事', icon: ICONS.us },
     { id: 'recipe', label: '添加菜谱', detail: '记住想一起做的味道', icon: ICONS.life },
-    { id: 'note', label: '写心里话', detail: '把想说的话留给对方', icon: ICONS.today },
+    { id: 'note', label: '写心里话', detail: '把想说的话留给对方', icon: ICONS.letter },
   ];
 
   const LEGACY_ALIASES = {
@@ -75,17 +82,17 @@
     relationship: ['memories', 'relationshipLog'],
     play: ['memories', 'relationshipLog'],
     'play-more': ['memories', 'relationshipLog'],
-    vault: ['us', 'vault'],
+    vault: ['us', ''],
   };
 
   const INTRO_SPECS = {
     plans: {
       kicker: 'Dates for us',
-      title: '下一次见面，认真安排。',
-      copy: '地点、时间、预算和准备事项放在一起。期待不是一句“有空见”，而是一个真的写下来的日子。',
+      title: '下一次约会',
+      copy: '选个日子，一起出门吧。',
       actions: [
-        { label: '安排下一次约会', action: 'new-event', primary: true },
-        { label: '打开提醒', action: 'reminders' },
+        { label: '安排约会', action: 'new-event', primary: true },
+        { label: '提醒', action: 'reminders' },
         { label: '共同待办', action: 'todos' },
       ],
     },
@@ -101,11 +108,11 @@
     },
     us: {
       kicker: 'Just the two of us',
-      title: '只属于我们<span class="mobile-line-break"><br></span>两个人的部分。',
-      copy: '愿望、礼物、秘密的信、小档案，以及双人云同步和通知设置。',
+      title: '我们的日子',
+      copy: '',
       actions: [
         { label: '编辑小档案', action: 'profile', primary: true },
-        { label: '备份我们的世界', action: 'backup' },
+        { label: '导出备份', action: 'backup' },
         { label: '检查更新', action: 'check-update' },
       ],
     },
@@ -123,14 +130,13 @@
   }
 
   const footer = $('body > .site-footer');
-  const oldOrderFab = $('#orderFab');
   const shell = document.createElement('div');
   shell.className = 'ours-app-shell';
   shell.innerHTML = `
     <aside class="app-sidebar" aria-label="应用侧边导航">
       <a class="app-sidebar-brand" href="#/today" aria-label="OURS 今天">
-        <span class="app-brand-mark">O.</span>
-        <span><strong>OURS</strong><small>${escapeHTML(pairLabel)}</small></span>
+        <span class="app-brand-mark">Ours</span>
+
       </a>
       <div class="app-sidebar-date"><span id="appSidebarDate">今天</span><i></i></div>
       <nav class="app-rail-nav"></nav>
@@ -141,7 +147,7 @@
     </aside>
     <div class="app-workspace">
       <header class="app-topbar">
-        <a class="app-mobile-brand" href="#/today" aria-label="OURS 今天"><span>O.</span></a>
+        <a class="app-mobile-brand" href="#/today" aria-label="OURS 今天"><span>Ours</span></a>
         <div class="app-topbar-heading">
           <span id="appRouteEyebrow">Today, together</span>
           <h1 id="appPageTitle" class="app-page-title" tabindex="-1">今天</h1>
@@ -167,7 +173,7 @@
       <button class="app-quick-backdrop" id="appQuickBackdrop" type="button" aria-label="关闭快捷添加"></button>
       <section class="app-quick-sheet" role="dialog" aria-modal="true" aria-labelledby="appQuickTitle">
         <div class="app-sheet-grab" aria-hidden="true"></div>
-        <header><div><span>Quick add</span><h2 id="appQuickTitle">想留下什么？</h2></div><button class="app-sheet-close" id="appQuickClose" type="button" aria-label="关闭">×</button></header>
+        <header><div><h2 id="appQuickTitle">快捷添加</h2></div><button class="app-sheet-close" id="appQuickClose" type="button" aria-label="关闭">×</button></header>
         <div class="app-quick-grid">
           ${QUICK_ACTIONS.map((item) => `
             <button type="button" data-app-quick-action="${item.id}">
@@ -221,7 +227,7 @@
     plans: ['#schedule', '#wishes'],
     memories: ['#memories', '#daily'],
     life: ['#menu'],
-    us: ['#vault'],
+    us: [],
   };
 
   Object.entries(routeSections).forEach(([route, selectors]) => {
@@ -255,7 +261,9 @@
   let currentAnchor = '';
   let quickTriggerElement = null;
   let quickOpen = false;
-  let pageAnimationTimer = 0;
+  let scrollFrame = 0;
+  let quickCloseTimer = 0;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const scrollPositions = new Map();
   const initialController = Boolean(navigator.serviceWorker?.controller);
 
@@ -285,18 +293,20 @@
       document.dispatchEvent(new CustomEvent('ours:invite-received'));
       return { route: 'us', anchor: 'cloudSync' };
     }
-    const raw = decodeURIComponent(String(rawHash || '').replace(/^#\/?/, ''));
+    let raw = String(rawHash || '').replace(/^#\/?/, '');
+    try { raw = decodeURIComponent(raw); } catch { return { route: 'today', anchor: '' }; }
     if (!raw) return { route: 'today', anchor: '' };
     const [routeToken, ...anchorParts] = raw.split('/');
-    if (ROUTES[routeToken]) {
+    if (Object.prototype.hasOwnProperty.call(ROUTES, routeToken)) {
       const anchor = anchorParts.join('/');
+      if (routeToken === 'us' && anchor === 'vault') return {route:'us',anchor:''};
+      if(['preferenceShelf','giftShelf'].includes(anchor)) return {route:'us',anchor};
       return { route: routeToken, anchor };
     }
     if (LEGACY_ALIASES[raw]) {
       const [route, anchor] = LEGACY_ALIASES[raw];
       return { route, anchor };
     }
-    if (ROUTES[routeToken]) return { route: routeToken, anchor: '' };
     const element = document.getElementById(routeToken);
     const owner = element?.closest('[data-app-view]');
     if (owner && ROUTES[owner.dataset.appView]) {
@@ -332,6 +342,7 @@
 
   function scrollToAnchor(anchor, behavior = 'auto') {
     if (!anchor) return false;
+    if(window.OURS_SECTIONS?.isRoot(anchor)){window.scrollTo({top:0,behavior:'instant'});return true;}
     const target = document.getElementById(anchor);
     if (!target) return false;
     target.scrollIntoView({ behavior, block: 'start' });
@@ -345,58 +356,57 @@
     if (location.hash !== expectedHash) history.replaceState(null, '', expectedHash);
     const routeChanged = route !== currentRoute;
     const previousRoute = currentRoute;
-    if (currentRoute) scrollPositions.set(currentRoute, window.scrollY);
-
+    window.cancelAnimationFrame(scrollFrame);
     if (routeChanged) {
-      const oldView = routeViews[currentRoute];
-      oldView?.classList.remove('is-active');
-      oldView?.setAttribute('aria-hidden', 'true');
-      Object.entries(routeViews).forEach(([viewRoute, view]) => {
-        const active = viewRoute === route;
-        view.hidden = !active;
-        view.setAttribute('aria-hidden', String(!active));
-      });
+      if (previousRoute) {
+        // A subpage's offset is unrelated to its parent tab.
+        if (!currentAnchor || currentAnchor === routeViews[previousRoute].querySelector('.section-switch [data-panel]')?.dataset.panel) {
+          scrollPositions.set(previousRoute, Math.max(0, window.scrollY));
+        }
+        const oldView = routeViews[previousRoute];
+        oldView.classList.remove('is-active', 'is-entering');
+        oldView.hidden = true;
+        oldView.setAttribute('aria-hidden', 'true');
+      }
       const nextView = routeViews[route];
       nextView.hidden = false;
-      nextView.classList.remove('is-entering');
-      if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        void nextView.offsetWidth;
-        nextView.classList.add('is-entering');
-        window.clearTimeout(pageAnimationTimer);
-        pageAnimationTimer = window.setTimeout(() => nextView.classList.remove('is-entering'), 420);
-      }
+      nextView.setAttribute('aria-hidden', 'false');
+      nextView.classList.toggle('is-entering', Boolean(animate && !anchor && !reducedMotion.matches));
       nextView.classList.add('is-active');
       currentRoute = route;
-      currentAnchor = anchor;
-      document.dispatchEvent(new CustomEvent('ours:route-changed', { detail: { route, anchor, previousRoute } }));
       setNavigationState(route);
       updateTopbar(route);
-      const targetScroll = scrollPositions.get(route) || 0;
-      if (!anchor) window.scrollTo(0, targetScroll);
-      window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-        if (anchor) {
-          scrollToAnchor(anchor, 'auto');
-        } else {
-          window.scrollTo(0, targetScroll);
-        }
-        if (focus) pageTitle.focus({ preventScroll: true });
-      }));
-      if (!anchor) {
-        window.setTimeout(() => {
-          if (currentRoute === route && !currentAnchor) window.scrollTo(0, targetScroll);
-        }, 430);
-      }
-    } else {
-      currentAnchor = anchor;
-      if (anchor) window.requestAnimationFrame(() => scrollToAnchor(anchor, 'smooth'));
+      document.dispatchEvent(new CustomEvent('ours:route-changed', { detail: { route, anchor, previousRoute } }));
     }
+
+    currentAnchor = anchor;
+    document.dispatchEvent(new CustomEvent('ours:section',{detail:{route,anchor}}));
+    // Restore after the destination has rendered. Never override a subsequent gesture.
+    scrollFrame = window.requestAnimationFrame(() => {
+      const smooth = !routeChanged && !reducedMotion.matches;
+      if (!anchor || !scrollToAnchor(anchor, smooth ? 'smooth' : 'instant')) {
+        const top = routeChanged ? scrollPositions.get(route) || 0 : 0;
+        window.scrollTo({ top, behavior: 'instant' });
+      }
+      if (focus && !quickOpen && !document.body.classList.contains('modal-open')) {
+        pageTitle.focus({ preventScroll: true });
+      }
+    });
   }
+
+  main.addEventListener('animationend', event => {
+    if (event.animationName === 'app-page-enter') event.target.classList.remove('is-entering');
+  });
 
   function navigate(route, anchor = '', { focus = true, replace = false } = {}) {
     if (!ROUTES[route]) return;
     const nextHash = canonicalHash(route, anchor);
     if (route === currentRoute && !anchor) {
-      window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      window.cancelAnimationFrame(scrollFrame);
+      if (currentAnchor) history.replaceState(null, '', nextHash);
+      currentAnchor = '';
+      document.dispatchEvent(new CustomEvent('ours:section',{detail:{route,anchor:''}}));
+      window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
       if (focus) pageTitle.focus({ preventScroll: true });
       return;
     }
@@ -409,6 +419,7 @@
 
   function resolveNavigation(rawHash) {
     if (!rawHash) return null;
+    if (rawHash.startsWith('#/') && Object.prototype.hasOwnProperty.call(ROUTES, rawHash.slice(2).split('/')[0])) return routeFromHash(rawHash);
     const clean = rawHash.replace(/^#/, '');
     if (!clean) return null;
     if (ROUTES[clean]) return { route: clean, anchor: '' };
@@ -424,7 +435,7 @@
 
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[href^="#"]');
-    if (!link || link.target === '_blank') return;
+    if (!link || link.target === '_blank' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
     const destination = resolveNavigation(link.getAttribute('href'));
     if (!destination) return;
     event.preventDefault();
@@ -433,10 +444,12 @@
 
   function openQuickAdd(trigger) {
     quickTriggerElement = trigger || document.activeElement;
+    window.clearTimeout(quickCloseTimer);
     quickOpen = true;
     quickLayer.hidden = false;
     document.body.classList.add('app-quick-open');
     window.requestAnimationFrame(() => {
+      if (!quickOpen) return;
       quickLayer.classList.add('is-open');
       $('[data-app-quick-action]', quickLayer)?.focus({ preventScroll: true });
     });
@@ -447,34 +460,34 @@
     quickOpen = false;
     quickLayer.classList.remove('is-open');
     document.body.classList.remove('app-quick-open');
-    window.setTimeout(() => { quickLayer.hidden = true; }, 260);
+    quickCloseTimer = window.setTimeout(() => { quickLayer.hidden = true; }, reducedMotion.matches ? 0 : 180);
     if (restoreFocus) quickTriggerElement?.focus?.({ preventScroll: true });
   }
 
-  function triggerExisting(selector, delay = 60) {
+  function triggerExisting(selector) {
     const element = $(selector);
     if (!element) return false;
-    window.setTimeout(() => element.click(), delay);
+    element.click();
     return true;
   }
 
   function triggerAction(action) {
+    const writeIn = (route,panel,field) => {
+      navigate(route,panel,{focus:false});
+      if (panel==='sharedTodos') $('#todoWriter').open=true;
+      if (panel==='wishes' && $('#wishForm').hidden) $('#writeWish').click();
+      $(field).focus({preventScroll:true});
+    };
     const actions = {
       'new-event': () => triggerExisting('#addEvent'),
-      'new-todo': () => {
-        navigate('plans', 'sharedTodos');
-        window.setTimeout(() => document.querySelector('#todoTitle')?.focus({ preventScroll: true }), 260);
-      },
+      'new-todo': () => writeIn('plans','sharedTodos','#todoTitle'),
       reminders: () => triggerExisting('#openReminders'),
       todos: () => navigate('plans', 'sharedTodos'),
-      gifts: () => navigate('life', 'giftShelf'),
+      gifts: () => navigate('us', 'giftShelf'),
       'new-memory': () => triggerExisting('#addMemory'),
       'new-relationship': () => triggerExisting('#addMemory'),
-      'new-note': () => navigate('memories', 'daily'),
-      'new-wish': () => {
-        navigate('plans', 'wishes');
-        window.setTimeout(() => $('#wishInput')?.focus({ preventScroll: true }), 240);
-      },
+      'new-note': () => writeIn('memories','daily','#dailyNoteInput'),
+      'new-wish': () => writeIn('plans','wishes','#wishInput'),
       shopping: () => triggerExisting('#openShopping'),
       menu: () => navigate('life', 'menu'),
       'add-dish': () => triggerExisting('#addCustomDish'),
@@ -502,16 +515,18 @@
       const action = quickAction.dataset.appQuickAction;
       const targetRoute = action === 'event' || action === 'wish' || action === 'todo' ? 'plans' : action === 'recipe' ? 'life' : 'memories';
       closeQuickAdd({ restoreFocus: false });
-      navigate(targetRoute, '', { focus: false });
-      window.setTimeout(() => {
+      if (['note','todo','wish'].includes(action)) return triggerAction('new-'+action);
+      navigate(targetRoute, '', { focus:false });
+      window.requestAnimationFrame(() => {
+        if (targetRoute !== currentRoute || quickOpen) return;
         if (action === 'recipe') {
           triggerAction(document.body.dataset.tableRole === 'guest' ? 'menu' : 'add-dish');
           return;
         }
         const button = $(`[data-quick-add="${action}"]`);
         if (button) button.click();
-        else triggerAction(action === 'memory' ? 'new-memory' : action === 'event' ? 'new-event' : action === 'relationship' ? 'new-relationship' : action === 'todo' ? 'new-todo' : action === 'wish' ? 'new-wish' : action === 'note' ? 'new-note' : 'shopping');
-      }, 180);
+        else triggerAction(action === 'memory' ? 'new-memory' : action === 'event' ? 'new-event' : action === 'relationship' ? 'new-relationship' : 'shopping');
+      });
     }
   });
 
@@ -595,8 +610,11 @@
   }).catch(() => {});
 
 
-  window.addEventListener('popstate', () => renderRoute({ focus: false }));
-  window.addEventListener('hashchange', () => renderRoute({ focus: false }));
+  function onHistoryChange() {
+    if (location.hash !== canonicalHash(currentRoute, currentAnchor)) renderRoute();
+  }
+  window.addEventListener('popstate', onHistoryChange);
+  window.addEventListener('hashchange', onHistoryChange);
 
   setDateLabels();
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -610,6 +628,13 @@
     skipLink.textContent = '跳到主要内容';
   }
 
+  window.OURS_APP_SHELL = {
+    navigate,
+    icon: name => ICONS[name] || '',
+    renderRoute,
+    currentRoute: () => currentRoute,
+    checkForUpdate,
+  };
   const initial = routeFromHash();
   const initialCanonical = canonicalHash(initial.route, initial.anchor);
   if (location.hash !== initialCanonical) history.replaceState(null, '', initialCanonical);
@@ -627,10 +652,5 @@
     }, 420);
   }
 
-  window.OURS_APP_SHELL = {
-    navigate,
-    renderRoute,
-    currentRoute: () => currentRoute,
-    checkForUpdate,
-  };
+
 })();

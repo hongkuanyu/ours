@@ -11,6 +11,7 @@ const db = new PGlite({ extensions: { pgcrypto } });
 const schema = fs.readFileSync('supabase/schema.sql','utf8');
 const section = (a,b) => schema.slice(schema.indexOf(a),schema.indexOf(b, schema.indexOf(a)+1));
 const migration = fs.readFileSync('supabase/migrations/202612170001_pair_status.sql','utf8');
+const emptyMeetingMigration = fs.readFileSync('supabase/migrations/202612170002_sync_empty_next_meeting.sql','utf8');
 const users = [crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
 await db.exec(`create role authenticated; create role anon; create schema auth;
 create table auth.users (id uuid primary key);
@@ -22,6 +23,11 @@ insert into auth.users values ${users.map(id => "('" + id + "')").join(',')};
   + section('drop function if exists public.ours_push_record','create or replace function public.ours_get_notification_preferences'));
 await db.exec(migration);
 await db.exec(migration);
+const pushDefinition = () => db.query("select replace(prosrc,chr(13),'') as body from pg_proc where oid='public.ours_push_record(uuid,text,jsonb,integer,uuid,boolean)'::regprocedure");
+const freshInstall = await pushDefinition();
+await db.exec(emptyMeetingMigration);
+await db.exec(emptyMeetingMigration);
+assert.deepEqual((await pushDefinition()).rows, freshInstall.rows, 'upgrades and fresh installs must agree');
 const methods = {
   ours_my_couple: [], ours_create_couple: ['p_name'], ours_create_invite:['p_couple_id'],
   ours_accept_invite: ['p_token'], ours_pair_status:['p_couple_id','p_synced'],
@@ -30,10 +36,15 @@ const methods = {
   ours_list_photos:['p_couple_id'], ours_list_records:['p_couple_id']
 };
 async function call(id, name, args) {
-  const params = methods[name].map(k => k === 'p_payload' ? JSON.stringify(args[k]) : args[k]);
+  const params = methods[name].map(k => args[k]);
   return db.transaction(async tx => {
     await tx.query("select set_config('test.uid', $1, true)",[id]);
     await tx.exec('set local role authenticated');
+    if (name === 'ours_push_record') {
+      // Match PostgREST: a top-level JSON null becomes SQL NULL at the RPC boundary.
+      const decoded = await tx.query('select p_payload::text as value from json_to_record($1::json) as incoming(p_payload jsonb)', [JSON.stringify(args)]);
+      params[methods[name].indexOf('p_payload')] = decoded.rows[0].value;
+    }
     const result = await tx.query('select * from public.'+name+'('+params.map((_,i)=>'$'+(i+1)).join(',')+')',params);
     return result.rows;
   });
@@ -101,6 +112,7 @@ try {
   await chef.goto(root+'#/us/cloudSync');
   await snap(chef,'login');
   await login(chef,0);
+  await chef.evaluate(() => window.OURS_STORE.setJSON('ours-next-meeting-v1', null));
   await action(chef,'create-couple');
   await idle(chef);
   await chef.waitForSelector('#cloudQR svg');
@@ -122,6 +134,8 @@ try {
   const cid=(await call(users[0],'ours_my_couple',{}))[0].couple_id;
   const state=async i=>(await call(users[i],'ours_pair_status',{p_couple_id:cid,p_synced:false}))[0];
   assert.ok((await state(0)).my_last_sync_at);
+  const meeting = await db.query("select jsonb_typeof(payload) as kind from public.ours_couple_records where couple_id=$1 and record_key='ours-next-meeting-v1'",[cid]);
+  assert.equal(meeting.rows[0]?.kind,'null','a missing date must not block the queue');
   assert.equal((await state(0)).partner_joined_at,null);
   await assert.rejects(state(2),/ACCESS_DENIED/);
   guest=await device(1,320);
@@ -151,17 +165,18 @@ try {
   await snap(chef,'paired');
   await action(guest,'open-life');
   await guest.waitForSelector('.dish-add');
-  assert.equal(await guest.textContent('#appViewTitle-life'),'我的菜单');
+  assert.equal(await guest.textContent('#appViewTitle-life'),'今天想吃什么？');
   await snap(guest,'menu');
   await guest.locator('.dish-add').first().click();
   await guest.click('[data-app-action="order"]');
+  assert.equal(await guest.inputValue('#mealCook'),'owner');
   await guest.fill('#orderNote','少放辣椒');
   await guest.click('#submitOrder');
   await guest.waitForFunction(()=>window.OURS_CLOUD.getStatus().queue===0&&!window.OURS_CLOUD.getStatus().syncing);
   await action(chef,'sync');
   await idle(chef);
   await action(chef,'open-life');
-  assert.equal(await chef.textContent('#appViewTitle-life'),'我的厨房');
+  assert.match(await chef.textContent('#appViewTitle-life'),/想吃这些/);
   assert.match(await chef.textContent('.table-order'),/少放辣椒/);
   await snap(chef,'kitchen');
   await chef.locator('.table-recipes button').first().click();
@@ -172,14 +187,14 @@ try {
   await chef.reload();
   await chef.waitForSelector('[data-table-role="chef"]');
   await snap(chef,'home');
-  await guest.goto(root+'#/us');
+  await guest.goto(root+'#/us/cloudSync');
   await guest.reload();
   await guest.waitForSelector('[data-table-role="guest"]');
   await guest.waitForSelector('#cloudStatusBadge:has-text("已配对")');
   await snap(guest,'member');
   assert.doesNotMatch(await guest.innerText('#cloudSync'),/尚未登录/);
   const stranger = await device(2,375);
-  await stranger.goto(root+'#/us');
+  await stranger.goto(root+'#/us/cloudSync');
   await login(stranger,2);
   await action(stranger,'enter-code');
   await stranger.fill('#cloudInviteCode',link);
@@ -188,7 +203,7 @@ try {
   assert.match(await stranger.innerText('#cloudFeedback'),/过期或已用过/);
   await stranger.close();
   await guest.goto(root+'#/today');
-  await guest.click('[data-app-action="menu"]:visible');
+  await guest.click('#openOurTable');
   await guest.waitForSelector('#menu:visible');
   for (const width of [320,375,390,430,768,1440]) {
     await guest.setViewportSize({width,height:812});
@@ -196,18 +211,44 @@ try {
     assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'menu overflow '+width);
   }
   for (const page of [chef,guest]) {
-    await page.goto(root+'#/us');
+    await page.goto(root+'#/us/cloudSync');
     await idle(page);
     await page.uncheck('#cloudAutoSync');
   }
   await guest.waitForTimeout(1100);
+  const privateKeys=['ours-diary-drafts-v1','ours-gifts-v1','ours-supper-cart-v2'];
+  await guest.evaluate(keys=>keys.forEach((k,i)=>window.OURS_STORE.setJSON(k,i===2?{sample:1}:[{id:'test',title:'private',text:'draft'}])),privateKeys);
+  await guest.evaluate(()=>window.OURS_CLOUD.syncNow({manual:true}));
+  const shared=await call(users[1],'ours_list_records',{p_couple_id:cid});
+  assert.deepEqual(shared.filter(row=>privateKeys.includes(row.record_key)),[]);
+  // Check the usual flow and switch who cooks for the next meal.
+  await chef.goto(root+'#/life');
+  await chef.click('[data-table-action=advance]');
+  await chef.click('[data-table-action=advance]');
+  await chef.locator('.dish-add').first().click();
+  await chef.click('[data-app-action=order]');
+  await chef.selectOption('#mealCook','member');
+  await chef.click('#submitOrder');
+  await chef.evaluate(()=>window.OURS_CLOUD.syncNow({manual:true}));
+  await guest.evaluate(()=>window.OURS_CLOUD.syncNow({manual:true}));
+  await guest.goto(root+'#/life');
+  await guest.click('[data-table-action=advance]');
+  assert.equal(await guest.getAttribute('.app-view--life .app-page-intro','data-stage'),'cooking');
+  await guest.click('[data-table-action=advance]');
+  assert.equal(await guest.getAttribute('.app-view--life .app-page-intro','data-stage'),'ready');
+  await guest.evaluate(()=>window.OURS_CLOUD.syncNow({manual:true}));
+  await chef.evaluate(()=>window.OURS_CLOUD.syncNow({manual:true}));
+  console.log('PASS: private draft/gift/cart queue exclusions and per-meal cooking choice');
+  const pictures=Array.from({length:6},(_,i)=>({
+    name:'photo-'+i+'.jpg',mimeType:'image/jpeg',buffer:fs.readFileSync('assets/pig-icon.jpg')
+  }));
   for (const page of [chef,guest]) {
     await page.goto(root+'#/memories');
     await page.click('#addMemory');
     await page.fill('#timeForm [name=text]',page===chef?'一起吃晚饭':'拍下了今天');
     if (page===guest) {
-      await page.setInputFiles('#timeFiles',{name:'a.jpg',mimeType:'image/jpeg',buffer:fs.readFileSync('assets/pig-icon.jpg')});
-      await page.waitForSelector('#timePreview img');
+      await page.setInputFiles('#timeFiles',pictures);
+      await page.waitForFunction(n=>document.querySelectorAll('#timePreview img').length===n,pictures.length);
     }
     await page.click('#timeForm button[type=submit]');
     await page.waitForSelector('#timeForm',{state:'hidden'});
@@ -220,12 +261,12 @@ try {
   assert.equal(await guest.evaluate(()=>window.OURS_CLOUD.isTimeSynced()),false);
   refuseUpload=false;
   assert.equal(await sync(guest),true);
-  assert.equal(storage.size,1);
+  assert.equal(storage.size,pictures.length);
   assert.equal(await sync(chef),true);
   for (const page of [chef,guest]) {
     assert.deepEqual(await page.evaluate(()=>window.OURS_TIME.all().map(m=>m.text).sort()),['一起吃晚饭','拍下了今天']);
     assert.equal(await page.evaluate(()=>window.OURS_CLOUD.getStatus().conflicts),0);
-    assert.equal(await page.evaluate(async()=>(await window.OURS_STORE.listPhotos()).length),1);
+    assert.equal(await page.evaluate(async()=>(await window.OURS_STORE.listPhotos()).length),pictures.length);
     assert.equal(await page.evaluate(()=>window.OURS_CLOUD.isTimeSynced()),true);
   }
   for (const page of [chef,guest]) {
@@ -237,6 +278,16 @@ try {
   for (const page of [chef,guest]) {
     assert.deepEqual(await page.evaluate(()=>window.OURS_TIME.all().find(m=>m.text==='一起吃晚饭').comments.map(c=>c.text).sort()),['好吃','明天也做']);
   }
+  const dateKey='ours-next-meeting-v1';
+  const version=(await call(users[0],'ours_list_records',{p_couple_id:cid})).find(row=>row.record_key===dateKey).version;
+  const push=(key,payload,base)=>call(users[0],'ours_push_record',{
+    p_couple_id:cid,p_record_key:key,p_payload:payload,p_base_version:base,p_mutation_id:crypto.randomUUID(),p_notify:false
+  });
+  assert.equal((await push(dateKey,'2027-01-01',version))[0].payload,'2027-01-01');
+  assert.equal((await push(dateKey,null,version))[0].status,'conflict');
+  assert.equal((await push(dateKey,null,version+1))[0].status,'ok');
+  await assert.rejects(push('ours-todos-v1',null,0),{code:'23502'});
+  console.log('PASS: empty date on first sync, date edit, conflict, clear, unrelated null rejection');
   console.log('PASS: simultaneous stories and comments, failed upload, retry, photo download on partner device');
   assert.deepEqual(errors,[]);
   console.log('PASS: QR decode, pending invite, signup, roles, membership, denied third user, replay, failed photo sync, timestamps, order receipt, reload');

@@ -1,0 +1,370 @@
+/* Shore at dusk. Keep the photograph and food saturated, controls quiet. */
+body.app-shell-ready{
+  color-scheme:light;
+  --app-ink:#302736;--app-ink-soft:#493e50;--app-wine:#903554;--app-muted:#6c606f;
+  --app-surface:#fff;--app-paper:#fffcfa;--app-line:#e9e1e6;
+  --sans:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  --display:var(--sans);--serif:var(--sans);--wine:var(--app-wine);--muted:var(--app-muted);
+  --ink-text:var(--app-ink);--line:var(--app-line);--soft:#f5eff3;--rose:#f7e8ed;
+  font-family:var(--sans);background:var(--app-paper);
+}
+body.app-shell-ready [hidden]{display:none!important}
+body.app-shell-ready .reveal{opacity:1;transform:none;visibility:visible}
+body.app-shell-ready .app-view :is(.section-index,.kicker,.chef-note),.app-sidebar .app-rail-nav a small,
+#home,#recent .recent-heading,#recent .recent-grid,#recent .today-week-head,
+.app-view--plans>.app-page-intro,#schedule .schedule-heading>div:first-child,
+#ourHome .app-page-intro-copy,#ourHome [data-app-action="backup"],.app-module-heading>div>span,
+#menu .menu-heading,#dishDialog .kicker,.app-view--life:not([data-panel=menu]) #menu>:is(.menu-toolbar,.dish-grid,#menuEmpty),
+body[data-app-route=life]:not(.browsing-menu) #orderFab{display:none!important}
+.app-topbar h1{font:650 25px/1.35 var(--sans)}
+.app-topbar h1:focus:not(:focus-visible){outline:none}
+body:not([data-app-route=today]) .app-topbar{background:#fffcfaf7}
+body .app-liquid-dock{--glass-active-bg:#f7e8ed;--glass-bg:#fffffffa;--glass-shadow:0 4px 22px #32163214;border:1px solid #e9dfe5}
+.app-liquid-dock .app-dock-label{font-size:12px}
+body .app-sidebar{background:#fbf6f7}
+body .app-sidebar .app-rail-nav a{min-height:52px;border-radius:16px}
+body.app-shell-ready :focus-visible{outline:3px solid #bc657e;outline-offset:2px}
+body.app-shell-ready :is(input,textarea,select)::placeholder{color:#817581;opacity:1}
+body .app-view :is(.field,.plus-form-title small,.plus-empty p,.section-aside){font-size:14px;line-height:1.65}
+body .app-view :is(.field input,.field textarea,.field select){font:400 16px/1.5 var(--sans);color:var(--app-ink);background:white;min-width:0;max-width:100%;min-height:46px}
+body .app-view :is(.primary-button,.text-button){font:550 14px/1.4 var(--sans);min-height:44px;letter-spacing:0}
+body .app-view .primary-button{background:var(--app-wine);color:white;box-shadow:none}
+.app-view .section-switch{display:flex;gap:26px;border-bottom:1px solid var(--app-line);margin:0 0 20px}
+.section-switch a{color:var(--app-muted);display:inline-flex;align-items:center;min-height:44px;font:500 15px var(--sans);border-bottom:3px solid transparent;text-decoration:none}
+.section-switch a[aria-current]{border-color:var(--app-wine);color:var(--app-wine);font-weight:650}
+.section-switch a:hover{color:var(--app-wine)}
+#todayWeek.today-week{display:grid;align-items:start;grid-template-columns:minmax(0,1fr);gap:18px}
+#todayWeek .our-table,#todayWeek #recentStories,#todayWeekGrid{grid-row:auto;grid-column:1;margin:0}
+#todayWeek #todayWeekGrid{order:-8;display:flex;flex-direction:column;gap:0;min-width:0}
+#todayWeekGrid button.home-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;width:100%;text-align:left;gap:4px 12px;background:none;box-shadow:none;border:0;padding:12px 0;color:var(--app-ink);border-radius:0}
+#todayWeekGrid button.home-line+.home-line{border-top:1px solid var(--app-line)}
+#todayWeekGrid .home-line :is(span,strong,small){grid-column:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#todayWeekGrid .home-line span{color:var(--app-wine);font-size:13px}
+#todayWeekGrid .home-line small{color:var(--app-muted);font-size:13px}
+#todayWeekGrid .home-line strong{font:600 19px/1.5 var(--sans)}
+#todayWeekGrid .home-line b{grid-column:2;grid-row:1/4;color:var(--app-wine);font:600 16px var(--sans);background:var(--rose);border-radius:30px;min-width:44px;text-align:center;padding:12px}
+#todayWeekGrid .note-line strong{font-size:17px}
+#todayWeekGrid button.brief{font-size:14px;min-height:44px;color:var(--app-wine)}
+#todayWeek #recentStories .time-start{background:#f7f0f2;border:0;border-radius:16px}
+#todayWeek .our-table .meal-cover{background:#492537;min-height:160px}
+#todayWeek .meal-copy strong{overflow-wrap:anywhere;line-height:1.3}
+#todayWeek .meal-copy small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#todayWeek .our-table .meal-invite{min-height:44px}
+#recent #plusHomeTodos{margin:0;padding:10px 0;border:0;border-top:1px solid var(--app-line);border-radius:0;background:none;box-shadow:none}
+#recent #plusHomeTodos:has(.plus-home-main small:empty){display:none}
+@media(min-width:760px){
+  #todayWeek.today-week{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px 38px}
+  #todayWeek .our-table{grid-row:1;grid-column:1}
+  #todayWeekGrid{grid-column:2;grid-row:1}
+  #todayWeek #recentStories{grid-row:2;grid-column:1}
+  #recent #plusHomeTodos{grid-column:2;grid-row:2}
+}
+body.app-shell-ready .app-view :is(#schedule,#sharedTodos,#giftShelf,#preferenceShelf,#wishes,#daily,#cloudSync,#weeklyMenuCard,#cooking){
+  border:0;box-shadow:none;padding:0;background:transparent;margin:0 auto;width:100%;min-width:0;overflow:visible;border-radius:0;color:var(--app-ink)
+}
+#schedule .schedule-heading{display:flex;margin:0 0 14px;justify-content:space-between}
+#schedule .schedule-heading::before{content:"见面日历";font:600 20px var(--sans)}
+#schedule .schedule-heading button{border:0}
+#schedule .schedule-heading .text-button{color:var(--app-wine)}
+#schedule .schedule-heading-actions{display:flex;flex-direction:row;align-items:center;gap:16px;width:auto}
+#schedule .schedule-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+#schedule .schedule-date-nav{display:flex;gap:6px;align-items:center;flex:1}
+#schedule .schedule-date-nav strong{flex:1;font:600 17px var(--sans)}
+#schedule .schedule-filter,#schedule .schedule-export{font-size:13px;width:auto}
+#schedule .schedule-filter select{font-size:14px}
+#schedule .segmented-control{padding:3px;display:flex;width:auto}
+#schedule .segmented-control button{padding-inline:13px;min-height:36px;font-size:14px}
+#schedule:has(#scheduleCalendar[hidden]) .schedule-date-nav{display:none}
+#scheduleCalendar.calendar-shell{display:grid;grid-template-columns:minmax(0,1fr);overflow:visible;border:0;background:none;gap:18px;align-items:start}
+#scheduleCalendar :is(.calendar-weekdays,.calendar-grid){min-width:0;grid-template-columns:repeat(7,minmax(0,1fr));width:100%;border:0}
+#scheduleCalendar .calendar-weekdays span{padding:10px 0;font-size:13px;color:var(--app-muted)}
+#scheduleCalendar .calendar-weekdays span:nth-child(n+6){color:var(--app-wine)}
+.day-cell{display:grid;place-items:center;position:relative;min-width:0;min-height:clamp(42px,11vw,59px);font:500 16px var(--sans);color:var(--app-ink);background:none;border:0;border-radius:14px}
+.day-cell:hover{background:var(--soft)}
+.day-cell.outside{color:#958b95}
+.day-cell[aria-current]{box-shadow:inset 0 0 0 1.5px var(--app-wine);color:var(--app-wine)}
+.day-cell[aria-pressed=true]{background:var(--app-wine);color:white}
+.day-cell i{position:absolute;bottom:5px;width:5px;height:5px;border-radius:50%;background:currentColor}
+.day-agenda{display:grid;gap:12px;min-width:0;border-top:1px solid var(--app-line);padding-top:12px}
+.day-agenda header{display:flex;align-items:center;justify-content:space-between}
+.day-agenda header strong,.day-agenda h3{font:600 16px/1.5 var(--sans)}
+.day-agenda header button,#allReminders{background:none;border:0;color:var(--app-wine);min-height:44px;font:600 14px var(--sans)}
+.day-agenda p,.notice-copy{font:400 14px/1.65 var(--sans);color:var(--app-muted)}
+#schedule .schedule-event-card{background:#f8f1f4;border:0;border-radius:16px;min-width:0;padding:15px;overflow-wrap:anywhere}
+#schedule .event-card-main{grid-template-columns:1fr;gap:4px;min-width:0}
+#schedule .event-card-status{display:none}
+#schedule .event-card-actions{flex-wrap:wrap}
+#schedule .event-card-actions button{font-size:13px;min-height:38px}
+@media(min-width:900px){#scheduleCalendar.calendar-shell{grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:32px}}
+@media(max-width:760px){
+ #schedule .schedule-date-nav{flex-basis:100%;order:5}
+ #schedule .schedule-toolbar{gap:7px;justify-content:space-between}
+ #schedule .schedule-filter{font-size:0;gap:0;display:flex}
+ #schedule .schedule-filter select{max-width:92px;padding-inline:8px}
+ #schedule .schedule-export{padding-inline:10px;margin:0}
+ #schedule .segmented-control button{padding-inline:9px}
+}
+#ourHome.app-page-intro{padding:0;background:none;display:block}
+#ourHome .app-page-intro-actions{display:flex;justify-content:center;gap:10px;margin:14px 0;max-width:none}
+#ourHome .app-page-intro-actions button{font-size:14px;min-height:44px;flex:1;justify-content:center}
+#ourHome #usPortrait{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;min-height:clamp(200px,34vw,310px);background:#452637;color:white;border-radius:22px;overflow:hidden;padding:22px;gap:8px}
+#usPortrait [data-portrait-cover]{position:absolute;top:14px;right:14px}
+#usPortrait .us-names strong{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere;font:600 clamp(21px,4vw,32px)/1.4 var(--sans)}
+#usPortrait .us-names{display:grid;gap:3px;max-width:100%}
+#usPortrait .us-archive{display:flex;align-items:center;justify-content:flex-start;min-height:38px;color:white;background:none;font:500 14px var(--sans);gap:5px}
+#ourThings svg{stroke:currentColor;fill:none;width:21px;height:21px;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#ourDates{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#ourDates button{padding:16px;background:#f7f0f2;font:600 17px/1.5 var(--sans);border-radius:15px;color:var(--app-ink);overflow-wrap:anywhere}
+#ourDates small{font:400 13px/1.5 var(--sans);display:block;color:var(--app-muted);margin-bottom:4px}
+.home-links{margin-top:16px}
+.home-links a{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:18px 2px;border-bottom:1px solid var(--app-line);font-size:15px;color:var(--app-wine)}
+.home-links strong{font-weight:550;color:var(--app-ink)}
+.home-links small{color:var(--app-muted);font-size:13px}
+@media(min-width:850px){
+ .app-view--us[data-panel=ourHome].is-active{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:30px}
+}
+#appSiteFooter #backupNudge{display:none}
+#appSiteFooter button[data-app-action]{padding:12px;color:var(--app-wine)}
+#cloudSync{max-width:650px}
+#cloudSync .cloud-body{padding-top:8px}
+#cloudSync .cloud-actions{gap:10px}
+#cloudSync .cloud-actions button{min-height:44px;font-size:14px}
+#daily .life-grid{grid-template-columns:minmax(0,1fr);gap:20px}
+#daily .display-title{font:600 22px/1.3 var(--sans)}
+#daily .daily-notes-panel{border:0;padding:0;background:none;box-shadow:none}
+#daily .daily-note-item{padding:16px 0;border-bottom:1px solid var(--app-line);overflow-wrap:anywhere}
+#daily blockquote,#replyContext{padding:10px 14px;background:var(--soft);color:var(--app-muted);font-size:14px;border-left:3px solid var(--app-wine)}
+#daily .daily-note-actions button{color:var(--app-wine);min-height:40px;font-size:14px}
+#memories .time-print{background:center/cover url("assets/shore-small.webp")}
+#memories .journal-head h2{font-size:19px}
+#memories .time-blank{background:none;box-shadow:none;border:0}
+#memories .time-blank h3{font-size:22px}
+#memories .time-footer{font-size:13px}
+#memories .time-blank p{font-size:14px}
+#memories .time-views button{min-height:44px}
+#memories .time-filters select{min-width:0}
+#wishes .ritual-copy{display:none}
+#wishes .ritual-grid{display:block}
+#wishes .wish-card{max-width:720px;padding:0;border:none;box-shadow:none;background:none;margin:auto}
+#wishes .wish-item{display:grid;grid-template-columns:42px minmax(0,1fr);gap:10px;align-items:center;padding:14px 0}
+#wishes .wish-item>small{display:none}
+#wishes .wish-item>div>button{width:auto;height:auto;min-height:40px;display:inline-flex;padding:0 10px;border:0;border-radius:12px;background:var(--soft);color:var(--app-wine);font:500 13px var(--sans);margin:6px 5px 0 0;transform:none}
+#wishes .wish-item>div>button::before{display:none}
+#wishes .wish-item p{font:600 17px/1.5 var(--sans)}
+#wishes .wish-item .also{color:var(--app-wine);font-size:13px}
+#wishes .wish-form input{font-size:16px;color:var(--app-ink)}
+body .plus-module .plus-form{box-shadow:none;border:none;background:#f8f3f5;padding:16px;border-radius:18px}
+body .plus-module .plus-form-title small{display:none}
+body #giftShelf .plus-form-title small{display:block}
+#menu .weekly-menu-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px;overflow:visible;min-width:0}
+#menu .weekly-day{width:auto;min-width:0}
+#menu .weekly-menu-head,#menu .kitchen-heading{flex-wrap:wrap;gap:12px}
+#menu :is(.kitchen-actions,.weekly-menu-actions){flex-wrap:wrap;gap:8px}
+#menu :is(.kitchen-actions,.weekly-menu-actions) button{min-height:42px;font-size:14px;border:1px solid var(--app-line);color:var(--app-wine);background:white}
+#menu #cooking :is(h2,span,small,strong){color:var(--app-ink)}
+#menu .kitchen-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:10px}
+#menu .kitchen-stats>div{border:0;background:var(--soft);border-radius:16px;padding:16px}
+#menu .kitchen-stats strong{font-size:28px}
+#menu #dishGrid .dish-card{box-shadow:none}
+#dishDialog .dish-personal-row{display:flex;flex-wrap:wrap;gap:8px}
+#dishDialog .dish-personal-row>*{width:auto;flex:auto;font-size:14px;min-height:42px}
+#dishDialog .dish-personal-row label{white-space:nowrap}
+#dishDialog .dish-dialog-visual{isolation:isolate}
+#dishDialog .dish-dialog-copy{min-width:0}
+body[data-table-role=guest] #dishDialog :is(.dish-personal-row label,#toggleDishFavorite,.cooking-journal,.cook-step-toolbar,#editDish){display:none}
+body[data-table-role=guest] .section-switch a[data-panel=cooking]{display:none}
+#orderSummary .order-total small{font:500 13px var(--sans)}
+@media(max-width:359px){
+ .section-switch{gap:16px}
+ .home-links a{gap:6px;font-size:14px}
+ .home-links small{font-size:12px}
+ #todayCover .time-primary button{font-size:13px;gap:4px}
+}
+@media(prefers-reduced-motion:reduce){
+ body.app-shell-ready *,body.app-shell-ready *::before,body.app-shell-ready *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
+body.app-shell-ready #appPageTitle:focus{outline:0;box-shadow:none}
+#todayWeek #todayWeekGrid,#todayWeek .our-table,#todayWeek #recentStories{order:0}
+@media(max-width:759px){
+ #todayWeek #todayWeekGrid{grid-row:1}
+ #todayWeek .our-table{grid-row:2}
+ #todayWeek #recentStories{grid-row:3}
+ #todayWeek.today-week{gap:12px}
+}
+#todayWeek .home-line strong{letter-spacing:0}
+#schedule .schedule-heading .text-button{border-radius:0}
+#schedule .schedule-heading button::after{display:none}
+#allReminders{width:100%}
+
+#schedule .schedule-heading,#schedule .schedule-heading-actions{flex-flow:row nowrap;align-items:center;gap:10px}
+#schedule .schedule-heading-actions{display:flex;justify-content:flex-end;margin:0;flex:0 0 auto}
+#schedule .schedule-heading-actions button{width:auto;min-width:0}
+#schedule .schedule-heading .primary-button{padding-inline:18px}
+#schedule .schedule-heading:before{white-space:nowrap;font-size:18px}
+#schedule .schedule-filter{display:flex}
+.day-agenda .event-card-main{background:none;border:0}
+.day-agenda .event-card-copy strong{font-size:18px}
+#menu #weeklyMenuCard .weekly-menu-head{display:grid;grid-template-columns:1fr;gap:10px;margin:0 0 18px}
+#menu #weeklyMenuCard h3,#menu #cooking h2,body .app-module-heading h2{font:600 22px/1.4 var(--sans);letter-spacing:0}
+#menu #weeklyMenuRange{color:var(--app-muted);font-size:13px}
+#menu #weeklyMenuCard .weekly-menu-actions{display:grid;grid-template-columns:42px minmax(0,1fr) minmax(0,1fr) 42px;gap:5px}
+#menu #weeklyMenuCard .weekly-menu-actions button{min-width:0;padding:0 4px;font-size:13px;line-height:1.4;white-space:normal}
+#weeklyMenuGrid.weekly-menu-grid{grid-template-columns:minmax(0,1fr);gap:0}
+#weeklyMenuGrid .weekly-day{display:grid;grid-template-columns:57px 1fr 1fr;gap:8px;color:var(--app-ink);border:0;border-bottom:1px solid var(--app-line);background:transparent;border-radius:0;padding:10px 0;min-height:0}
+#weeklyMenuGrid .weekly-day header{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;padding:0;margin:0;border:none}
+#weeklyMenuGrid .weekly-day header strong{font:600 15px var(--sans);color:var(--app-ink)}
+#weeklyMenuGrid .weekly-day.is-today header strong{color:var(--app-wine)}
+#weeklyMenuGrid .weekly-day :is(header time,.weekly-slot small){font:400 12px var(--sans);color:var(--app-muted)}
+#weeklyMenuGrid .weekly-day .weekly-slot{background:#f6f1f3;border-radius:12px;min-width:0;border:0;min-height:64px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:9px;gap:5px;margin:0;color:var(--app-ink)}
+#weeklyMenuGrid .weekly-slot.has-meal{background:#f4e4e9}
+#weeklyMenuGrid .weekly-slot span{font:500 12px var(--sans);color:var(--app-wine)}
+#weeklyMenuGrid .weekly-slot strong{font:500 14px var(--sans);color:var(--app-ink);white-space:normal;overflow-wrap:anywhere}
+#menu #cooking .kitchen-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:16px}
+#menu #cooking .kitchen-stats>div{padding:13px}
+#menu #cooking .kitchen-stats .last-cooked{grid-column:1/-1}
+#menu #cooking .kitchen-stats .last-cooked strong{font-size:18px}
+#menu #cooking .kitchen-stats :is(span,small){font-size:13px}
+#orderSummary #mealCook{font:500 15px var(--sans);padding:7px 12px;border-radius:12px;border:1px solid var(--app-line);max-width:65%;color:var(--app-ink);background:white}
+#orderSummary .meal-time label{font-size:14px}
+#orderSummary #orderNote{min-height:48px}
+#orderSummary .order-total{justify-content:flex-end}
+#orderSummary .order-total>span{display:none}
+#orderSummary #submitOrder{width:100%}
+#orderDrawer #orderSuccess{padding:20px}
+#orderDrawer #orderSuccess>p{font-size:14px;color:var(--app-ink)}
+#orderDrawer #orderSuccess h3{font:600 22px/1.5 var(--sans)}
+#appSiteFooter.site-footer{background:transparent;color:var(--app-ink);border:0;padding:0;margin:0;box-shadow:none;border-radius:0;min-height:0}
+#appSiteFooter .footer-bottom,#appSiteFooter .monogram{display:none}
+#appSiteFooter :is(.backup-actions,.app-promo){display:flex;flex-wrap:wrap;justify-content:flex-start;gap:12px;margin:0 0 22px;padding:0 0 22px;border:0;border-bottom:1px solid var(--app-line)}
+#appSiteFooter :is(.backup-actions,.app-promo)>div{width:100%;flex:auto}
+#appSiteFooter :is(.backup-actions,.app-promo) p{font:600 20px/1.5 var(--sans)}
+#appSiteFooter :is(.backup-actions,.app-promo) small{font:400 14px/1.7 var(--sans)}
+#appSiteFooter button,.write-panel>summary{font:550 14px/1.4 var(--sans);color:var(--app-wine);padding:12px 18px;background:var(--rose);border-radius:18px;border:0;min-height:44px;width:fit-content;cursor:pointer}
+.write-panel{scroll-margin-top:calc(var(--app-topbar) + 12px);margin:0 0 16px}
+.write-panel>summary{list-style:none}
+.write-panel[open]>summary{margin-bottom:12px}
+.write-panel .plus-form-title>strong{display:none}
+.app-module-heading small{font:400 13px var(--sans)}
+#ourThings #heartButton{background:var(--rose);color:var(--app-wine);font-size:15px;min-height:48px;width:100%;border-radius:16px;margin-top:16px;border:0}
+#ourThings #heartCount{margin-left:10px}
+#dailyNoteForm .primary-button span{display:none}
+body .app-view button.primary-button{border:0}
+body #usPortrait .us-names strong{font-weight:550}
+@media(min-width:850px){
+ #weeklyMenuGrid.weekly-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+ #memories .story-feed{display:block;columns:2;column-gap:18px}
+ #memories .story-feed>article{break-inside:avoid;margin-bottom:18px}
+ #daily .life-grid{grid-template-columns:1fr 1fr;gap:32px}
+}
+@media(max-height:740px){
+ #orderDrawer #orderBody{max-height:32dvh;min-height:76px}
+ #orderSummary{padding-block:10px}
+ #orderDrawer header{padding-block:12px}
+}
+
+#menu .menu-toolbar .menu-tools #addCustomDish{display:none}
+.app-view--life .menu-caption{flex-wrap:wrap;overflow-wrap:anywhere}
+#appPageTitle{letter-spacing:0}
+body #schedule .schedule-event-card .event-card-date,body #schedule .event-card-copy small{font-size:13px}
+.app-view .plus-toolbar button{min-height:42px;font-size:14px}
+#todayCover .time-cover .cover-change{min-height:42px}
+#todayWeek #recentStories:has(.time-start) .time-row button{display:none}
+#todayWeek .our-table #openOurTable{min-height:42px}
+#daily .daily-note-actions [data-reply]{font-weight:600}
+body .app-main-content{padding-bottom:max(var(--dock-clearance),calc(110px + env(safe-area-inset-bottom)))}
+#memories .time-print:after{background:none}
+#orderDrawer .order-summary{overflow-y:auto;overscroll-behavior:contain}
+
+/* Quick actions stay within reach even at 320px. */
+#appQuickLayer .app-quick-sheet{padding:12px 20px max(18px,env(safe-area-inset-bottom));width:min(100%,470px)}
+#appQuickLayer header{align-items:center;padding:0 0 10px}
+#appQuickTitle{font:650 23px/1.4 var(--sans);letter-spacing:0}
+#appQuickLayer .app-quick-grid{gap:0}
+#appQuickLayer .app-quick-grid button{border:none;border-radius:0;background:none;padding:10px 2px;min-height:68px;column-gap:12px;row-gap:2px}
+#appQuickLayer .app-quick-grid button+button{border-top:1px solid var(--app-line)}
+#appQuickLayer .app-quick-grid button:is(:hover,:focus-visible){background:var(--soft)}
+#appQuickLayer .app-quick-icon{background:var(--rose)}
+#appQuickLayer .app-quick-chevron svg{width:18px}
+@media(max-height:650px){
+  #appQuickLayer .app-quick-grid button{min-height:54px;padding-block:6px}
+  #appQuickLayer .app-quick-icon{width:40px;height:40px}
+}
+#toast{width:max-content;font:500 14px/1.55 var(--sans);background:#392935;color:white;box-shadow:0 5px 20px #33132926;pointer-events:none}
+#toast:not(.is-visible){visibility:hidden}
+#toast:before{display:none}
+body.modal-open #toast{bottom:auto;top:max(env(safe-area-inset-top),12px)}
+.preview-backup{display:inline-flex;align-items:center;color:var(--app-wine);min-height:44px;font-weight:600}
+.app-view--life .app-page-intro-copy{min-width:0;overflow-wrap:anywhere}
+body.browsing-menu[data-app-route=life]:has(#orderFab.has-items) .app-main-content{padding-bottom:calc(175px + env(safe-area-inset-bottom))}
+body .app-view--life .app-page-intro:after{opacity:.22}
+.app-view--life .table-order{overflow-wrap:anywhere}
+.app-view--life .app-page-intro.has-ticket .app-page-intro-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.app-view--life .app-page-intro.has-ticket .app-page-intro-actions button{padding-inline:6px}
+.app-view--life .has-ticket .app-page-intro-actions button:first-child:nth-last-child(3){grid-column:1/-1}
+#orderDrawer #orderSuccess{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#orderSuccess>*{grid-column:1/-1}
+#orderSuccess button{margin:0;padding-inline:4px}
+#orderSuccess button:not(#viewSavedMeal){grid-column:auto;background:white;border:1px solid var(--app-line);font-size:13px;color:var(--app-wine)}
+#orderSuccess #orderSuccessCopy{width:100%;margin:6px 0 10px;max-height:30dvh;overflow:auto}
+#orderDrawer #orderSuccess h3{margin:0;grid-row:2}
+#orderSuccess .success-mark{margin-bottom:0}
+@media(max-width:360px){
+ body .app-view--life .app-page-intro-actions{gap:6px}
+ body .app-view--life .app-page-intro-actions button{padding-inline:10px}
+}
+#wishes .wish-topline{display:flex;align-items:center;justify-content:space-between;font:600 18px/1.4 var(--sans);letter-spacing:0}
+#wishes #wishProgress{font:500 14px var(--sans);color:var(--app-muted)}
+#wishes :is(#writeWish,#wishForm button){width:auto;padding:0 15px;background:var(--app-wine);border-radius:24px;color:white;min-height:44px;font:550 14px var(--sans)}
+#wishes #writeWish[aria-expanded=true]{background:var(--rose);color:var(--app-wine)}
+#wishes .wish-progress-track{margin:14px 0 4px;height:3px;border-radius:6px}
+#wishes #wishBar{background:var(--app-wine)}
+#wishForm{background:var(--soft);padding:14px;border-radius:18px;margin:14px 0 0}
+#wishForm label{display:block;font:500 14px/1.5 var(--sans);margin-bottom:6px;color:var(--app-ink);min-width:0}
+#wishForm .wish-form-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr));gap:8px;margin:12px 0 8px;padding:0;border:none}
+#wishes #wishForm input{display:block;width:100%;min-width:0;height:46px;background:white;border:1px solid var(--app-line);border-radius:11px;padding:0 9px;font:400 16px var(--sans)}
+#wishForm .wish-form-meta input{margin-top:6px}
+#wishes #wishForm button{width:100%}
+#wishes .wish-item{grid-template-columns:44px minmax(0,1fr);gap:4px;overflow-wrap:anywhere}
+#wishes .wish-item>button{width:44px;height:44px;display:grid;place-items:center;background:none;border:none}
+#wishes .wish-item>button:before{display:none}
+#wishes .wish-item>button span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid #b79ba6;font-size:14px}
+#wishes .is-done>button span{background:var(--app-wine);color:white;border-color:var(--app-wine)}
+#wishes .wish-item>div>button[aria-pressed=true]{background:var(--rose);color:#882849}
+#wishes .wish-meta{font-size:13px}
+:is(#eventEditor,.reminders-dialog,.search-dialog,.weekly-slot-dialog){background:var(--app-paper)}
+:is(#eventEditor,.reminders-dialog,.search-dialog,.weekly-slot-dialog)>header{padding:16px 18px 12px;align-items:center}
+:is(#eventEditor,.reminders-dialog,.search-dialog,.weekly-slot-dialog) header p:empty{display:none}
+:is(#eventEditor,.reminders-dialog,.search-dialog,.weekly-slot-dialog) h2{font:650 23px/1.4 var(--sans);letter-spacing:0}
+#eventForm{padding:16px 18px 0}
+#eventForm .field{color:var(--app-ink);font-size:14px;min-width:0}
+#eventForm .form-grid{gap:10px;margin-block:12px}
+#eventForm .field :is(input:not([type=checkbox]),textarea,select){min-width:0;width:100%;min-height:46px;background:white;font:400 16px/1.5 var(--sans);border:1px solid var(--app-line);padding:9px 11px;border-radius:12px}
+#eventForm .editor-actions{position:sticky;z-index:2;bottom:0;background:var(--app-paper);border-top:1px solid var(--app-line);display:flex;align-items:center;gap:12px;justify-content:flex-end;margin:12px 0 0;padding:10px 0 max(10px,env(safe-area-inset-bottom))}
+#eventForm .editor-actions button{font:550 14px var(--sans);min-height:44px;white-space:nowrap}
+#eventForm .editor-actions span{display:none}
+#eventForm #deleteEvent{margin-right:auto;padding-inline:0}
+#eventForm .editor-actions .primary-button{border:0;box-shadow:none;border-radius:24px;padding:0 18px;background:var(--app-wine);color:white}
+#eventEditor{scroll-padding-bottom:84px}
+@media(max-width:700px){
+ #eventForm .event-grid-3{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+ #eventForm .event-grid-3>:last-child{grid-column:1/-1}
+ #eventTimeFields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-height:460px){
+ #eventForm .editor-actions{position:static}
+}
+
+#daily #dailyNoteForm{margin-top:14px}
+#dailyNoteForm>div:last-child{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;margin-top:6px}
+#dailyNoteForm .note-label{display:flex;flex-direction:row;align-items:center;justify-content:space-between;margin-bottom:8px}
+#dailyNoteForm .note-label label{margin:0}
+#dailyNoteForm .note-label button{border:none;background:transparent;padding:0 6px;font-size:14px;min-height:40px;color:var(--app-wine)}
+#dailyNoteForm .primary-button{justify-content:center;min-width:0;width:auto;padding-inline:16px;white-space:nowrap}
+#dailyNoteForm #replyContext{display:block;width:100%;margin-bottom:10px;min-height:44px;text-align:left;overflow-wrap:anywhere}
+#dailyNoteForm #dailyNoteInput{display:block;width:100%;min-height:122px;height:138px;padding:12px;border-radius:14px;font:400 16px/1.65 var(--sans)}
+#dailyNoteForm #dailyDraftStatus{margin:4px 0;min-height:20px;font-size:13px}
+#dailyNoteForm #dailyNoteEntryDate{width:100%;min-width:0;padding-inline:8px}
+#daily .daily-note-item p{color:var(--app-ink);white-space:pre-wrap}
+#daily .daily-note-item time{font-size:13px;letter-spacing:0}
+#daily .daily-note-actions [data-note-delete]{width:44px;font-size:20px}

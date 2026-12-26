@@ -6,7 +6,6 @@
   let dock = null;
   let indicator = null;
   let currentRoute = '';
-  let resizeObserver = null;
   let shiftTimer = 0;
   let keyboardTimer = 0;
 
@@ -55,27 +54,18 @@
       window.addEventListener('pointercancel', clearPressed, { passive: true });
       window.addEventListener('blur', clearPressed);
 
-      if (resizeObserver) resizeObserver.disconnect();
-      if ('ResizeObserver' in window) {
-        resizeObserver = new ResizeObserver(() => positionDock(currentRoute, { immediate: true }));
-        resizeObserver.observe(dock);
-      }
     }
   }
 
   function positionDock(route = currentRoute, { immediate = false } = {}) {
     if (!dock || !indicator || !route) return;
-    const activeLink = dock.querySelector(`[data-app-route="${CSS.escape(route)}"]`);
-    if (!activeLink) return;
-
-    const dockRect = dock.getBoundingClientRect();
-    const activeRect = activeLink.getBoundingClientRect();
-    if (!dockRect.width || !activeRect.width) return;
-
+    const links = Array.from(dock.querySelectorAll('[data-app-route]'));
+    const index = links.findIndex(link => link.dataset.appRoute === route);
+    if (index < 0) return;
+    // Each tab fills an equal track, so the pill moves in its own coordinate space.
+    indicator.style.setProperty('--dock-x', (index * 100) + '%');
     const firstPosition = !dock.classList.contains('is-ready');
     const instant = firstPosition || immediate || reducedMotion.matches;
-    const x = Math.round((activeRect.left - dockRect.left + 4) * 100) / 100;
-    const width = Math.round((activeRect.width - 8) * 100) / 100;
 
     window.clearTimeout(shiftTimer);
     if (instant) {
@@ -85,15 +75,7 @@
       shiftTimer = window.setTimeout(() => dock.classList.remove('is-shifting'), 430);
     }
 
-    indicator.style.setProperty('--dock-x', `${x}px`);
-    indicator.style.setProperty('--dock-width', `${width}px`);
-    if (instant) indicator.style.setProperty('--dock-stretch', '1');
-
-    window.requestAnimationFrame(() => {
-      if (!dock || !indicator) return;
-      dock.classList.add('is-ready');
-      if (firstPosition || reducedMotion.matches) indicator.style.removeProperty('--dock-stretch');
-    });
+    dock.classList.add('is-ready');
   }
 
   function sync(nextDock, route, options = {}) {
@@ -110,12 +92,7 @@
   document.addEventListener('focusout', syncKeyboardState);
   window.visualViewport?.addEventListener('resize', syncKeyboardState, { passive: true });
   window.visualViewport?.addEventListener('scroll', syncKeyboardState, { passive: true });
-  window.addEventListener('resize', () => {
-    syncKeyboardState();
-    window.requestAnimationFrame(() => refresh());
-  }, { passive: true });
-  window.addEventListener('orientationchange', () => window.setTimeout(() => refresh(), 120), { passive: true });
-  window.addEventListener('pageshow', () => window.setTimeout(() => refresh(), 80));
+  window.addEventListener('resize', syncKeyboardState, { passive: true });
   reducedMotion.addEventListener?.('change', () => refresh());
   mobileViewport.addEventListener?.('change', syncKeyboardState);
 

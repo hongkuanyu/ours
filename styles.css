@@ -1013,55 +1013,8 @@ body.cursor-active .cursor-ring {
 .wish-form input::placeholder { color: rgba(241, 233, 219, .28); }
 .wish-form button { width: 40px; color: var(--gold); background: transparent; font-size: 24px; }
 
-.vault-section {
-  border-top: 1px solid var(--line);
-  background:
-    radial-gradient(circle at 14% 52%, rgba(143, 45, 38, 0.16), transparent 34%),
-    radial-gradient(circle at 82% 40%, rgba(209, 170, 107, 0.06), transparent 28%);
-}
-.vault-layout {
-  display: grid;
-  grid-template-columns: minmax(0, .9fr) minmax(420px, 1.1fr);
-  align-items: center;
-  gap: clamp(50px, 8vw, 140px);
-}
-.vault-copy .section-aside { margin-top: 30px; }
-.vault-form { max-width: 490px; margin-top: 42px; }
-.vault-form label { display: block; margin-bottom: 13px; color: var(--muted); font-size: 9px; letter-spacing: .12em; }
-.vault-form > div { display: flex; gap: 9px; }
-.vault-form input {
-  min-width: 0;
-  flex: 1;
-  padding: 14px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line-strong);
-  color: var(--cream);
-  background: transparent;
-  outline: 0;
-}
-.vault-form input::placeholder { color: rgba(241, 233, 219, .3); }
-.vault-form .primary-button { min-height: 48px; white-space: nowrap; }
-.vault-form small { display: block; margin-top: 14px; color: var(--muted); font-size: 9px; line-height: 1.6; }
 .error { min-height: 20px; margin-top: 10px; color: #d97e72; font-size: 10px; }
 
-.vault-letter {
-  position: relative;
-  padding: clamp(30px, 5vw, 64px);
-  color: #2c251f;
-  background:
-    linear-gradient(90deg, rgba(84, 62, 42, .06) 1px, transparent 1px) 0 0 / 22px 22px,
-    #eee3ce;
-  box-shadow: 0 40px 100px rgba(0, 0, 0, .48);
-  transform: rotate(-1.6deg) translateY(16px);
-  opacity: 0;
-  transition: opacity 600ms ease, transform 750ms var(--ease);
-}
-.vault-letter.is-open { opacity: 1; transform: rotate(-1deg) translateY(0); }
-.letter-head { display: flex; justify-content: space-between; color: #8f755b; font-size: 8px; letter-spacing: .13em; }
-.vault-letter h3 { margin: 55px 0 28px; font-family: var(--serif); font-size: 32px; font-weight: 400; }
-.vault-letter p { color: #5b4d41; font-family: var(--serif); font-size: clamp(17px, 1.6vw, 21px); line-height: 1.8; white-space: pre-line; }
-.vault-letter .signature { margin-top: 40px; text-align: right; }
-.letter-close { margin-top: 35px; padding: 8px 0; color: #8f755b; background: transparent; border-bottom: 1px solid rgba(75, 56, 39, .24); font-size: 9px; }
 .site-footer {
   width: min(100%, 1680px);
   margin: 0 auto;
@@ -1410,11 +1363,10 @@ body.cursor-active .cursor-ring {
   .memory-card:nth-child(n) { grid-column: auto; }
   .memory-image, .memory-card:nth-child(2) .memory-image, .memory-card:nth-child(3) .memory-image { height: min(75vw, 440px); }
 
-  .ritual-grid, .vault-layout{ grid-template-columns: 1fr; }
+  .ritual-grid{ grid-template-columns: 1fr; }
   .counter-pair { margin-top: 45px; }
 
 
-  .vault-letter { max-width: 680px; }
 
   .dish-dialog { grid-template-columns: 1fr; max-height: 92vh; }
   .dish-dialog-visual { height: 300px; min-height: 0; }
@@ -1476,9 +1428,6 @@ body.cursor-active .cursor-ring {
 
 
 
-  .vault-form > div { align-items: stretch; flex-direction: column; }
-  .vault-form .primary-button { width: 100%; }
-  .vault-letter { padding: 28px 22px; }
   .letter-head { font-size: 7px; }
 
   .footer-bottom { align-items: flex-start; flex-direction: column; }
@@ -1720,7 +1669,7 @@ body::after {
 }
 .grain { opacity: .025; mix-blend-mode: multiply; }
 .page-mask { background: var(--paper); }
-.menu-section, .vault-section {
+.menu-section {
   --cream: #f4ebe2;
   --cream-soft: #cbbdbd;
   --muted: #998a8e;
@@ -1735,7 +1684,7 @@ body::after {
   --moss: #8da093;
   color: var(--cream);
 }
-.menu-section::before, .vault-section::before {
+.menu-section::before {
   position: absolute;
   z-index: -1;
   top: 0;
@@ -2033,12 +1982,12 @@ body::after {
 .daily-note-item time { color: var(--wine); font-size: 10px; letter-spacing: .08em; }
 .daily-note-item p { margin: 8px 0 0; color: var(--cream-soft); font-family: var(--serif); font-size: 17px; line-height: 1.6; }
 .daily-note-item button { position: absolute; top: 16px; right: 0; width: 32px; height: 32px; color: var(--muted); background: transparent; font-size: 18px; }
-.menu-section .display-title, .vault-section .display-title { color: var(--cream); }
-.menu-section .display-title em, .vault-section .display-title em { color: var(--wine-bright); }
-.menu-section .section-aside, .vault-section .section-aside { color: var(--cream-soft); font-size: 14px; }
-.menu-section .kicker, .vault-section .kicker { color: var(--gold); }
-.menu-section .section-index, .vault-section .section-index { color: var(--muted); }
-.menu-section .section-index i, .vault-section .section-index i { background: var(--line-strong); }
+.menu-section .display-title { color: var(--cream); }
+.menu-section .display-title em { color: var(--wine-bright); }
+.menu-section .section-aside { color: var(--cream-soft); font-size: 14px; }
+.menu-section .kicker { color: var(--gold); }
+.menu-section .section-index { color: var(--muted); }
+.menu-section .section-index i { background: var(--line-strong); }
 .menu-filters button { font-size: 11px; min-height: 38px; }
 .chef-pick { min-height: 40px; font-size: 11px; }
 .menu-tools { flex-wrap: wrap; justify-content: flex-end; }
@@ -2114,14 +2063,6 @@ body::after {
 .cooking-journal textarea { width: 100%; margin: 12px 0; padding: 11px; border: 1px solid var(--line); color: var(--cream); background: transparent; font-size: 11px; resize: vertical; }
 .cooking-journal .primary-button { min-height: 44px; }
 
-.vault-section { min-height: 680px; }
-.vault-copy h2 { color: var(--cream); }
-.vault-form label { color: var(--cream-soft); font-size: 10px; }
-.vault-form input { color: var(--cream); font-size: 14px; }
-.vault-form small { color: var(--muted); font-size: 10px; }
-.vault-letter { background: #f7f0e4; }
-.vault-letter h3 { font-size: 34px; }
-.vault-letter p { font-size: clamp(18px, 1.6vw, 22px); }
 
 .site-footer { color: var(--ink-text); border-color: var(--line); }
 .app-promo { border-color: var(--line); }

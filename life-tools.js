@@ -147,8 +147,9 @@
       const parsed = typeof date === 'string' ? parseDate(date) : date;
       if (!parsed) return;
       const lead = normalizeDays(days);
-      const trigger = addDays(parsed, -Math.max(...lead, 0));
-      if (dayDiff(parsed, now) < -1 || dayDiff(trigger, now) > 90) return;
+      const remaining=lead.filter(n=>n<=dayDiff(parsed,now));
+      const trigger = addDays(parsed, -Math.max(...(remaining.length?remaining:lead), 0));
+      if (dayDiff(parsed, now) < 0 || dayDiff(trigger, now) > 90) return;
       result.push({ id, type, title, date: typeof date === 'string' ? date : dateToISO(parsed), triggerDate: dateToISO(trigger), days: lead, notes });
     };
     const profile = store.getJSON('ours-profile-v1', {}) || {};
@@ -158,11 +159,11 @@
       push('anniversary', '恋爱纪念日', annualDate(start ? start.getMonth() + 1 : 5, start ? start.getDate() : 20), reminderSettings.anniversary.days, 'anniversary');
     }
     if (reminderSettings.birthday?.enabled) {
-      push('birthday', '她的生日', annualDate(profile.birthdayMonth || config.birthday.month, profile.birthdayDay || config.birthday.day), reminderSettings.birthday.days, 'birthday');
+      push('birthday', window.OURS_NAMES.name('member')+'的生日', annualDate(profile.birthdayMonth || config.birthday.month, profile.birthdayDay || config.birthday.day), reminderSettings.birthday.days, 'birthday');
     }
     if (reminderSettings.nextMeeting?.enabled) {
       const upcoming = nextEvent();
-      if (upcoming) push('event', upcoming.title, upcoming.date, reminderSettings.nextMeeting.days, `meeting-${upcoming.id}`, upcoming.placeName || '');
+      if (upcoming && !(reminderSettings.events?.enabled && upcoming.reminderEnabled)) push('event', upcoming.title, upcoming.date, reminderSettings.nextMeeting.days, `meeting-${upcoming.id}`, upcoming.placeName || '');
     }
     if (reminderSettings.events?.enabled) {
       events.filter((event) => ['planned', 'confirmed'].includes(event.status) && event.reminderEnabled).forEach((event) => {
@@ -215,6 +216,8 @@
       ? source.prepItems.map((item) => (typeof item === 'string' ? item : item.text)).filter(Boolean).join('\n')
       : (source.prepItems || '');
     $('#eventForm').reset();
+    const responder=window.OURS_CLOUD?.getAuth()?.couple?.role;
+    $('#acceptDate').hidden=!(event && event.status==='planned' && responder && event.proposedBy && event.proposedBy!==responder);
     $('#eventId').value = event?.id || prefill.id || '';
     $('#eventTodoId').value = event?.todoId || prefill.todoId || '';
     $('#eventEditorTitle').textContent = event ? '编辑这次计划' : '安排一次约会';
@@ -240,7 +243,10 @@
     toggleEventTimeFields();
     $('#eventFormFeedback').textContent = '';
     api.openDialog($('#eventEditorLayer'), $('.event-editor'));
-    window.setTimeout(() => $('#eventTitle').focus({ preventScroll: true }), 80);
+    $('#eventEditor').scrollTop=0;
+    window.setTimeout(() => {
+      if ($('#eventEditor').classList.contains('is-open')) $('#eventTitle').focus({ preventScroll: true });
+    }, 80);
   }
   function closeEventEditor() {
     api.closeDialog($('#eventEditorLayer'), $('.event-editor'));
@@ -264,6 +270,7 @@
     }));
     return {
       id: previous?.id || uid('event'), title, date,
+      proposedBy: window.OURS_CLOUD?.getAuth()?.couple?.role || 'local',
       allDay: $('#eventAllDay').checked, startTime, endTime,
       placeName: $('#eventPlaceName').value.trim(), address: $('#eventAddress').value.trim(),
       notes: $('#eventNotes').value.trim(), status: $('#eventStatus').value,
@@ -303,6 +310,7 @@
         if (!api.saveWishes?.()) api.toast('约会已保存，但愿望状态同步失败。');
       }
     }
+    calendarDate=parseDate(record.date); selectedDay=record.date;
     closeEventEditor();
     syncNextMeeting();
     renderSchedule();
@@ -369,28 +377,34 @@
     </article>`;
   }
 
+  let selectedDay = todayISO();
   function renderCalendar() {
-    const year = calendarDate.getFullYear();
-    const month = calendarDate.getMonth();
-    const first = new Date(year, month, 1);
-    const gridStart = startOfWeek(first);
+    const year = calendarDate.getFullYear(), month = calendarDate.getMonth();
+    const first = new Date(year, month, 1), gridStart = startOfWeek(first);
     const filtered = filteredEvents();
-    $('#calendarMonthLabel').textContent = `${year} 年 ${month + 1} 月`;
-    const cells = [];
-    for (let index = 0; index < 42; index += 1) {
-      const date = addDays(gridStart, index);
-      const iso = dateToISO(date);
-      const dayEvents = filtered.filter((event) => event.date === iso);
-      cells.push(`<div class="calendar-cell ${date.getMonth() !== month ? 'is-outside' : ''} ${iso === todayISO() ? 'is-today' : ''}" data-calendar-date="${iso}">
-        <button class="calendar-day-number" type="button" data-event-add-date="${iso}" aria-label="在 ${iso} 添加日程">${date.getDate()}</button>
-        <div class="calendar-events">${dayEvents.slice(0, 3).map((event) => `<button type="button" class="calendar-event status-${event.status}" data-event-open="${escapeHTML(event.id)}"><span>${escapeHTML(event.title)}</span><small>${event.allDay ? '全天' : escapeHTML(event.startTime || '')}</small></button>`).join('')}${dayEvents.length > 3 ? `<small>还有 ${dayEvents.length - 3} 项</small>` : ''}</div>
-      </div>`);
+    const inMonth = filtered.filter(event=>event.date.startsWith(dateToISO(first).slice(0,7)));
+    if(!selectedDay.startsWith(dateToISO(first).slice(0,7))) selectedDay=inMonth[0]?.date || dateToISO(first);
+    $('#calendarMonthLabel').textContent = year+' 年 '+(month+1)+' 月';
+    const cells=[];
+    const end = new Date(year,month+1,0);
+    const weeks = Math.ceil((dayDiff(end,gridStart)+1)/7);
+    for(let i=0;i<weeks*7;i++){
+      const date=addDays(gridStart,i), iso=dateToISO(date);
+      const count=filtered.filter(e=>e.date===iso).length;
+      cells.push(`<button type="button" class="day-cell ${date.getMonth()!==month?'outside':''}" data-select-day="${iso}"
+        aria-pressed="${iso===selectedDay}" ${iso===todayISO()?'aria-current="date"':''}
+        aria-label="${iso}，${count} 项安排">${date.getDate()}${count?'<i></i>':''}</button>`);
     }
-    $('#scheduleCalendar').innerHTML = `<div class="calendar-weekdays">${['一', '二', '三', '四', '五', '六', '日'].map((day) => `<span>周${day}</span>`).join('')}</div><div class="calendar-grid">${cells.join('')}</div>`;
+    const relevant=filtered.filter(e=>e.date===selectedDay);
+    $('#scheduleCalendar').innerHTML=`<div class="month-sheet"><div class="calendar-weekdays">${Array.from('一二三四五六日',d=>'<span>周'+d+'</span>').join('')}</div>
+      <div class="calendar-grid">${cells.join('')}</div></div>
+      <section class="day-agenda"><header><strong>${formatDate(selectedDay)}</strong><button data-event-add-date="${selectedDay}">＋ 安排这天</button></header>
+      ${relevant.map(renderEventCard).join('')||'<p>这天还没有安排</p>'}
+      ${inMonth.some(e=>e.date!==selectedDay)?'<h3>本月其他安排</h3>'+inMonth.filter(e=>e.date!==selectedDay).map(renderEventCard).join(''):''}</section>`;
   }
 
   function renderScheduleList() {
-    const upcoming = filteredEvents().filter((event) => event.status !== 'cancelled');
+    const upcoming = filteredEvents().filter(event=>scheduleStatus!=='all'||event.status!=='cancelled').sort((a,b)=>Number(a.date<todayISO())-Number(b.date<todayISO()));
     $('#scheduleList').innerHTML = upcoming.length ? upcoming.map(renderEventCard).join('') : '<div class="empty-state"><strong>这段时间还没有计划</strong><p>安排一次见面，让下一次期待有具体的日期。</p><button type="button" data-event-add>安排第一次约会</button></div>';
   }
 
@@ -481,7 +495,7 @@
     const config = window.OURS_CONFIG;
     const start = profile.relationshipStart ? parseDate(profile.relationshipStart) : null;
     lines.push(...annualIcsLines('恋爱纪念日', annualDate(start ? start.getMonth() + 1 : 5, start ? start.getDate() : 20), 'anniversary'));
-    lines.push(...annualIcsLines('她的生日', annualDate(profile.birthdayMonth || config.birthday.month, profile.birthdayDay || config.birthday.day), 'birthday'));
+    lines.push(...annualIcsLines(window.OURS_NAMES.name('member')+'的生日', annualDate(profile.birthdayMonth || config.birthday.month, profile.birthdayDay || config.birthday.day), 'birthday'));
     events.filter((event) => ['planned', 'confirmed'].includes(event.status)).forEach((event) => lines.push(...eventIcsLines(event)));
     api.getWishes().filter((wish) => !wish.done && wish.date).forEach((wish) => {
       lines.push('BEGIN:VEVENT', `UID:wish-${wish.id}@ours.local`, `DTSTAMP:${icsStamp()}`, `DTSTART;VALUE=DATE:${icsDate(wish.date)}`, `SUMMARY:${icsEscape(wish.title)}`, 'END:VEVENT');
@@ -612,8 +626,6 @@
     const grid = $('#todayWeekGrid');
     if (!grid) return;
     const now = new Date();
-    const weekEnd = addDays(now, 7);
-    const upcoming = events.filter((event) => ['planned', 'confirmed'].includes(event.status) && event.date >= todayISO() && parseDate(event.date) <= weekEnd).sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
     const todayMeals = Object.entries(MEALS).map(([meal, label]) => {
       const slot = weeklyMenu.slots[`${todayISO()}|${meal}`];
       if (!slot) return null;
@@ -622,45 +634,26 @@
     }).filter(Boolean);
     const shopping = api.getShopping?.() || [];
     const remainingShopping = shopping.filter((item) => !item.checked).length;
-    const pendingWish = api.getWishes().filter((wish) => !wish.done).sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')))[0];
     const memory = api.getAllMemories().find((item) => !item.seed || item.updatedAt);
     const relationshipEntries = store.getJSON('ours-relationship-log-v1', []);
-    const latestRelationship = memory;
-    const relationshipTypeLabel = { daily: '日常', date: '约会', fight: '吵架', repair: '和好', special: '特别' };
-    const profile = store.getJSON('ours-profile-v1', {}) || {};
-    const config = window.OURS_CONFIG;
-    const start = profile.relationshipStart ? parseDate(profile.relationshipStart) : null;
-    const anniversary = annualDate(start ? start.getMonth() + 1 : 5, start ? start.getDate() : 20);
     const next = homeUpcomingEvent();
-    const weekDateSet = new Set(weekDates().map((date) => dateToISO(date)));
-    const plannedMeals = Object.entries(weeklyMenu.slots).filter(([key]) => weekDateSet.has(key.split('|')[0]));
     $('#todayWeekDate').textContent = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now);
     const dueReminders = collectDerivedReminders().filter((item) => item.triggerDate <= todayISO());
     if ($('#openRemindersFromHome')) $('#openRemindersFromHome').textContent = `提醒中心${dueReminders.length ? ` · ${dueReminders.length}` : ''} ↗`;
+    const notes=store.getJSON('ours-daily-notes-v1',[]);
+    const note=Array.isArray(notes)?notes.filter(n=>n?.text).sort((a,b)=>String(b.updatedAt||b.date).localeCompare(String(a.updatedAt||a.date)))[0]:null;
+    const author=note && ['owner','member'].includes(note.by)? window.OURS_NAMES.name(note.by):'最近';
+    const days=next?dayDiff(parseDate(next.date),now):0;
     grid.innerHTML = `
-      <button class="today-card today-card-wide" type="button" data-home-action="event">
-        <span>下一次约会</span><strong>${next ? escapeHTML(next.title) : '还没有安排'}</strong>
-        <small>${next ? `${formatDate(next.date)}${next.startTime && !next.allDay ? ` · ${escapeHTML(next.startTime)}` : ''}${next.placeName ? ` · ${escapeHTML(next.placeName)}` : ''}` : '把想见面的日子写进日程'}</small>
+      ${note?`<button class="home-line note-line" data-read-note="${escapeHTML(note.id)}"><span>${escapeHTML(author)}的心里话</span><strong>${escapeHTML(note.text)}</strong><small>${escapeHTML(note.date)}</small></button>`:''}
+      <button class="home-line" data-home-action="event">
+        <span>下一次见面</span><strong>${next ? escapeHTML(next.title) : '选个日子见面吧'}</strong>
+        <small>${next ? [formatDate(next.date), !next.allDay && next.startTime,next.placeName].filter(Boolean).map(escapeHTML).join(' · ') : '添加约会'}</small>
+        <b>${next ? (days===0?'今天':days+' 天后'):'＋'}</b>
       </button>
-      <button class="today-card" type="button" data-home-action="relationship">
-        <span>最近的时光</span><strong>${latestRelationship ? escapeHTML(latestRelationship.title) : '还没有写下今天'}</strong>
-        <small>${latestRelationship ? `${relationshipTypeLabel[latestRelationship.type] || '记录'} · ${escapeHTML(latestRelationship.date)}` : '开心、吵架、和好都可以记下'}</small>
-      </button>
-      <button class="today-card" type="button" data-home-action="reminders">
-        <span>最近的纪念日</span><strong>${dayDiff(anniversary, now)} 天</strong><small>${formatDate(anniversary)}</small>
-      </button>
-      <button class="today-card" type="button" data-home-action="weekly">
-        <span>本周菜单</span><strong>${plannedMeals.length} 餐已安排</strong><small>${todayMeals.join(' · ') || '今天还没有安排菜'}</small>
-      </button>
-      <button class="today-card" type="button" data-home-action="shopping">
-        <span>买菜进度</span><strong>${remainingShopping} 项待买</strong><small>${shopping.length ? `${shopping.length - remainingShopping}/${shopping.length} 已购买` : '从菜单生成本周清单'}</small>
-      </button>
-      <button class="today-card" type="button" data-home-action="wish">
-        <span>待完成愿望</span><strong>${pendingWish ? escapeHTML(pendingWish.title) : '还没有愿望'}</strong><small>${pendingWish?.date ? `计划 ${escapeHTML(pendingWish.date)}` : '写一件想一起做的事'}</small>
-      </button>
-      <button class="today-card today-card-memory" type="button" data-home-action="memory">
-        <span>最近的时光</span><strong>${memory ? escapeHTML(memory.title) : '相册还没有照片'}</strong><small>${memory ? `${escapeHTML(memory.date)} · ${escapeHTML(memory.location || '我们的回忆')}` : '添加第一段回忆'}</small>
-      </button>`;
+      ${todayMeals.length?`<button class="home-line brief" data-home-action="weekly">${escapeHTML(todayMeals.join(' · '))}　›</button>`:''}
+      ${remainingShopping?`<button class="home-line brief" data-home-action="shopping">还有 ${remainingShopping} 项食材待买　›</button>`:''}
+      ${dueReminders.length?`<button class="home-line brief" data-home-action="reminders">${dueReminders.length} 项提醒　›</button>`:''}`;
     const meta = store.getJSON(BACKUP_META_KEY, null);
     const hasData = Boolean(memory || events.length || api.getWishes().some((wish) => wish.createdAt) || shopping.length || (Array.isArray(relationshipEntries) && relationshipEntries.length));
     const stale = !meta?.lastExportedAt || (Date.now() - new Date(meta.lastExportedAt).getTime()) > 30 * 86400000;
@@ -668,13 +661,13 @@
     if (nudge) {
       nudge.hidden = !(hasData && stale);
       nudge.innerHTML = meta?.lastExportedAt
-        ? `上次备份是 ${new Date(meta.lastExportedAt).toLocaleDateString('zh-CN')}。私人照片只在这台设备上，建议定期导出。 <button type="button" data-backup-export>现在备份</button>`
+        ? `上次备份是 ${new Date(meta.lastExportedAt).toLocaleDateString('zh-CN')}。建议定期导出照片和记录。 <button type="button" data-backup-export>现在备份</button>`
         : '还没有导出过备份。换手机或清除浏览器数据前，请先保存一份。 <button type="button" data-backup-export>现在备份</button>';
     }
   }
 
   const reminderTypeLabel = { anniversary: '纪念日', birthday: '生日', event: '约会', wish: '愿望', todo: '待办', custom: '自定义' };
-  const sourceLabels = { anniversary: '恋爱纪念日', birthday: '生日', nextMeeting: '下次见面', events: '已确认约会', wishes: '有日期的愿望', todos: '有截止日期的待办' };
+  const sourceLabels = { anniversary: '恋爱纪念日', birthday: '生日', nextMeeting: '下次见面', events: '约会日程', wishes: '有日期的愿望', todos: '有截止日期的待办' };
 
   function renderReminders() {
     const body = $('#remindersBody');
@@ -730,7 +723,7 @@
     const searchGifts = store.getJSON(GIFTS_KEY, []);
     if (Array.isArray(searchGifts)) searchGifts.forEach((gift) => results.push({ type: 'gift', id: gift.id, title: gift.title, subtitle: `${gift.occasion || '礼物灵感'} · ${gift.status === 'given' ? '已送出' : gift.status === 'bought' ? '已购买' : '灵感中'}`, date: gift.date || '', status: gift.status || 'idea', searchText: `${gift.title} ${gift.occasion || ''} ${gift.notes || ''} ${gift.link || ''}` }));
     const searchPreferences = store.getJSON(PREFERENCES_KEY, []);
-    if (Array.isArray(searchPreferences)) searchPreferences.forEach((item) => results.push({ type: 'preference', id: item.id, title: item.title, subtitle: `${item.person === 'me' ? '我的' : '她的'}${item.type === 'dislike' ? '不喜欢' : '喜欢'} · ${item.category || '其他'}`, date: '', status: item.type === 'dislike' ? '不喜欢' : '喜欢', searchText: `${item.title} ${item.notes || ''} ${item.category || ''}` }));
+    if (Array.isArray(searchPreferences)) searchPreferences.forEach((item) => results.push({ type: 'preference', id: item.id, title: item.title, subtitle: `${window.OURS_NAMES.name(item.person==='me'?'owner':'member')+' · '}${item.type === 'dislike' ? '不喜欢' : '喜欢'} · ${item.category || '其他'}`, date: '', status: item.type === 'dislike' ? '不喜欢' : '喜欢', searchText: `${item.title} ${item.notes || ''} ${item.category || ''}` }));
     events.forEach((event) => results.push({ type: 'event', id: event.id, title: event.title, subtitle: `${event.date} · ${event.placeName || event.address || '地点待定'} · ${eventStatusLabel(event)}`, date: event.date, status: eventStatusLabel(event), searchText: `${event.title} ${event.placeName || ''} ${event.address || ''} ${event.notes || ''} ${eventStatusLabel(event)}` }));
     const notes = store.getJSON('ours-daily-notes-v1', []);
     if (Array.isArray(notes)) notes.forEach((note) => results.push({ type: 'note', id: note.id, title: note.text.slice(0, 36), subtitle: `${note.date} · 每日心里话`, date: note.date || '', status: '日记', searchText: `${note.text} ${note.date || ''}` }));
@@ -763,7 +756,7 @@
     const query = $('#globalSearchInput').value.trim();
     const results = searchItems();
     if (!query && !$('#searchDateFrom').value && !$('#searchDateTo').value && $('#searchTypeFilter').value === 'all' && !$('#searchStatus').value.trim()) {
-      container.innerHTML = '<div class="empty-state"><strong>从一个关键词开始</strong><p>试试“海边”“番茄”“生日”或一个月份。加密情书内容不会进入搜索索引。</p></div>';
+      container.innerHTML = '<div class="empty-state"><strong>从一个关键词开始</strong><p>试试“海边”“番茄”“生日”或一个月份。</p></div>';
       return;
     }
     if (!results.length) {
@@ -793,25 +786,21 @@
     if (type === 'memory') api.openMemoryById(id);
     if (type === 'dish') window.OURS_APP?.openDish?.(id);
     if (type === 'event') window.setTimeout(() => openEventEditor(id), 120);
-    if (type === 'todo') {
-      window.OURS_APP_SHELL?.navigate('plans', 'sharedTodos');
-      window.setTimeout(() => document.querySelector(`[data-todo-id="${CSS.escape(id)}"]`)?.classList.add('is-search-target'), 260);
-    }
-    if (type === 'gift') {
-      window.OURS_APP_SHELL?.navigate('life', 'giftShelf');
-      window.setTimeout(() => document.querySelector(`[data-gift-id="${CSS.escape(id)}"]`)?.classList.add('is-search-target'), 260);
-    }
-    if (type === 'preference') {
-      window.OURS_APP_SHELL?.navigate('life', 'preferenceShelf');
-      window.setTimeout(() => document.querySelector(`[data-preference-id="${CSS.escape(id)}"]`)?.classList.add('is-search-target'), 260);
+    if (['todo','gift','preference'].includes(type)) {
+      const section={todo:'sharedTodos',gift:'giftShelf',preference:'preferenceShelf'}[type];
+      window.OURS_APP_SHELL.navigate(type==='todo'?'plans':'us',section);
+      document.querySelector('[data-'+type+'-filter="all"]')?.click();
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        const item=document.querySelector('[data-'+type+'-id="'+CSS.escape(id)+'"]');
+        if(!item) return api.toast('找不到这条记录');
+        item.scrollIntoView({block:'center'});
+        item.classList.add('is-search-target');
+        setTimeout(()=>item.classList.remove('is-search-target'),1800);
+      }));
     }
     if (type === 'wish') document.dispatchEvent(new CustomEvent('ours:focus-wish', { detail: { id } }));
     if (type === 'cooking') window.OURS_APP?.openDish?.(button.dataset.searchDish);
-    if (type === 'note') {
-      const note = $(`[data-note-id="${CSS.escape(id)}"]`);
-      $('#daily')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      window.setTimeout(() => note?.classList.add('is-focused-note'), 300);
-    }
+    if(type==='note') document.dispatchEvent(new CustomEvent('ours:focus-note',{detail:{id}}));
   }
   function bindSchedule() {
     $('#addEvent')?.addEventListener('click', () => openEventEditor());
@@ -820,6 +809,7 @@
     $('#closeEventEditor')?.addEventListener('click', closeEventEditor);
     $('#cancelEventEditor')?.addEventListener('click', closeEventEditor);
     $('#eventEditorBackdrop')?.addEventListener('click', closeEventEditor);
+    $('#acceptDate').onclick=()=>{ $('#eventStatus').value='confirmed'; $('#eventForm').requestSubmit(); };
     $('#eventForm')?.addEventListener('submit', saveEventForm);
     $('#eventAllDay')?.addEventListener('change', toggleEventTimeFields);
     $('#deleteEvent')?.addEventListener('click', () => deleteEventById($('#eventId').value));
@@ -831,10 +821,18 @@
     });
     $('#schedulePrevMonth')?.addEventListener('click', () => { calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1); renderCalendar(); });
     $('#scheduleNextMonth')?.addEventListener('click', () => { calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1); renderCalendar(); });
-    $('#scheduleToday')?.addEventListener('click', () => { calendarDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1); renderCalendar(); });
+    $('#scheduleToday')?.addEventListener('click', () => { selectedDay=todayISO(); calendarDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1); renderCalendar(); });
     $('#scheduleStatusFilter')?.addEventListener('change', (event) => { scheduleStatus = event.target.value; renderSchedule(); });
     $('#exportCalendarIcs')?.addEventListener('click', exportCalendar);
     document.body.addEventListener('click', (event) => {
+      const day=event.target.closest('[data-select-day]');
+      if(day){
+        selectedDay=day.dataset.selectDay;
+        calendarDate=parseDate(selectedDay);
+        renderCalendar();
+        $('[data-select-day="'+selectedDay+'"]').focus({preventScroll:true});
+        return;
+      }
       const open = event.target.closest('[data-event-open]');
       if (open) { openEventEditor(open.dataset.eventOpen); return; }
       const addDate = event.target.closest('[data-event-add-date]');
@@ -857,7 +855,7 @@
     });
     document.addEventListener('ours:plan-wish', (event) => {
       const wish = api.getWishes().find((item) => item.id === event.detail?.id);
-      if (wish) openEventEditor(null, { title: wish.title, notes: wish.note || '', wishId: wish.id });
+      if (wish) openEventEditor(null, { title: wish.title, date: wish.date, notes: wish.note || '', wishId: wish.id });
     });
   }
 
@@ -890,15 +888,17 @@
         if (type === 'note') { $('#daily')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); window.setTimeout(() => $('#dailyNoteInput')?.focus({ preventScroll: true }), 450); }
         return;
       }
+      const note=event.target.closest('[data-read-note]');
+      if(note) document.dispatchEvent(new CustomEvent('ours:focus-note',{detail:{id:note.dataset.readNote}}));
       const card = event.target.closest('[data-home-action]');
       if (card) {
         const action = card.dataset.homeAction;
         if (action === 'event') { const next = homeUpcomingEvent(); if (next) openEventEditor(next.id); else openEventEditor(); }
         if (action === 'relationship') { window.OURS_RELATIONSHIP_LOG?.openList(); }
         if (action === 'reminders') { renderReminders(); api.openDialog($('#remindersLayer'), $('.reminders-dialog')); }
-        if (action === 'weekly') $('#weeklyMenuCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (action === 'weekly') window.OURS_APP_SHELL.navigate('life','weeklyMenuCard');
         if (action === 'shopping') { api.renderShopping?.(); api.openDialog($('#shoppingLayer'), $('#shoppingDrawer')); }
-        if (action === 'wish') $('#wishes')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (action === 'wish') window.OURS_APP_SHELL.navigate('plans','wishes');
         if (action === 'memory') { const memory = api.getAllMemories().find((item) => !item.seed || item.updatedAt); if (memory) api.openMemoryById(memory.id); else api.openMemoryEditor(); }
         return;
       }

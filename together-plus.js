@@ -73,7 +73,7 @@
   let decisionText = '';
 
   const plansView = $('[data-app-view="plans"]');
-  const lifeView = $('[data-app-view="life"]');
+  const lifeView = $('[data-app-view="us"]');
   const todayView = $('[data-app-view="today"]');
 
   function wishOptions(selected = '') {
@@ -141,6 +141,7 @@
     if (!card) return;
     const open = todos.filter((todo) => todo.status !== 'done').sort((a, b) => `${a.dueDate || '9999-12-31'}${a.createdAt}`.localeCompare(`${b.dueDate || '9999-12-31'}${b.createdAt}`));
     const next = open.slice(0, 2);
+    card.hidden=!open.length;
     card.innerHTML = `
       <button class="plus-home-main" type="button" data-plus-open-todos>
         <span class="plus-home-kicker">共同待办</span>
@@ -151,6 +152,8 @@
   }
 
   function fillTodoForm(todo = null) {
+    $('#todoWriter').open=Boolean(todo);
+    if(todo) $('#todoWriter').scrollIntoView({block:'start'});
     editingTodoId = todo?.id || '';
     $('#todoTitle').value = todo?.title || '';
     $('#todoDueDate').value = todo?.dueDate || '';
@@ -262,7 +265,7 @@
         <div><span>Things to do together</span><h2>共同待办</h2></div>
         <small id="todoCount">0 项待完成</small>
       </header>
-      <form class="plus-form todo-form" id="todoForm">
+      <details class="write-panel" id="todoWriter"><summary>＋ 添加待办</summary><form class="plus-form todo-form" id="todoForm">
         <div class="plus-form-title"><strong id="todoFormTitle">写下下一件小事</strong><small>三两步就能安排清楚。</small></div>
         <div class="plus-form-grid">
           <label class="field plus-field-wide">待办内容<input id="todoTitle" maxlength="60" required placeholder="例如：一起挑一只花瓶" /></label>
@@ -277,7 +280,7 @@
         </details>
         </div>
         <div class="plus-form-actions"><button class="text-button" id="todoCancelEdit" type="button">清空</button><button class="primary-button" id="todoSubmit" type="submit">加入待办</button></div>
-      </form>
+      </form></details>
       <div class="plus-toolbar" role="group" aria-label="待办筛选"><button type="button" data-todo-filter="open" class="is-active">待完成</button><button type="button" data-todo-filter="done">已完成</button><button type="button" data-todo-filter="all">全部</button></div>
       <div class="plus-list" id="todoList"></div>`;
     const wishes = $('#wishes', plansView);
@@ -311,7 +314,7 @@
     }
     if (event.target.closest('[data-plus-add-todo]')) {
       window.OURS_APP_SHELL?.navigate('plans', 'sharedTodos');
-      window.setTimeout(() => $('#todoTitle')?.focus({ preventScroll: true }), 260);
+      $('#todoWriter').open=true; $('#todoTitle')?.focus({ preventScroll:true });
     }
   });
 
@@ -321,6 +324,7 @@
     window.OURS_APP_SHELL?.navigate('plans', 'sharedTodos');
     window.setTimeout(() => {
       fillTodoForm();
+      $('#todoForm').parentElement.open=true;
       $('#todoTitle').value = wish.title;
       $('#todoDueDate').value = wish.date || '';
       $('#todoWishId').innerHTML = wishOptions(wish.id);
@@ -419,7 +423,7 @@
     const labels = { idea: '灵感', planned: '准备中', bought: '已购买', given: '已送出' };
     list.innerHTML = filtered.map((gift) => {
       const link = safeLink(gift.link);
-      const recipient = gift.forWhom === 'me' ? '送给我' : gift.forWhom === 'us' ? '给我们' : '送给她';
+      const recipient = gift.forWhom === 'me' ? '送给我' : gift.forWhom === 'us' ? '给我们' : '送给对方';
       return `<article class="plus-gift-card status-${gift.status}" data-gift-id="${escapeHTML(gift.id)}">
         <div class="plus-card-top"><span class="plus-status">${labels[gift.status]}</span><span>${recipient}</span></div>
         <h3>${escapeHTML(gift.title)}</h3>
@@ -428,6 +432,7 @@
         <div class="plus-card-actions">
           ${link ? `<a href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer">打开链接</a>` : ''}
           ${gift.status !== 'given' ? `<button type="button" data-gift-advance="${escapeHTML(gift.id)}">${gift.status === 'idea' ? '开始准备' : gift.status === 'planned' ? '标记已购买' : '标记已送出'}</button>` : ''}
+          ${gift.status==='given'?`<button type="button" data-gift-story="${escapeHTML(gift.id)}">写进时光</button>`:''}
           <button type="button" data-gift-edit="${escapeHTML(gift.id)}">编辑</button>
           <button type="button" data-gift-remove="${escapeHTML(gift.id)}">删除</button>
         </div>
@@ -436,6 +441,8 @@
   }
 
   function fillGiftForm(gift = null) {
+    $('#giftWriter').open=Boolean(gift);
+    if(gift) $('#giftWriter').scrollIntoView({block:'start'});
     editingGiftId = gift?.id || '';
     $('#giftTitle').value = gift?.title || '';
     $('#giftForWhom').value = gift?.forWhom || 'her';
@@ -484,6 +491,12 @@
   }
 
   function handleGiftAction(event) {
+    const story=event.target.closest('[data-gift-story]');
+    if(story){
+      const gift=gifts.find(g=>g.id===story.dataset.giftStory);
+      if(gift?.status==='given') window.OURS_TIME.edit(null,{title:gift.title,type:'special',album:'小惊喜'});
+      return;
+    }
     const edit = event.target.closest('[data-gift-edit]');
     const remove = event.target.closest('[data-gift-remove]');
     const advance = event.target.closest('[data-gift-advance]');
@@ -518,11 +531,11 @@
         <div><span>Gift notes</span><h2>礼物与惊喜</h2></div>
         <div class="plus-heading-stats"><strong id="giftCount">0 个进行中</strong><small id="giftBudgetSummary">还没有设置预算</small></div>
       </header>
-      <form class="plus-form gift-form" id="giftForm">
-        <div class="plus-form-title"><strong id="giftFormTitle">记下一个礼物灵感</strong><small>不急着买，先把想到的留住。</small></div>
+      <details class="write-panel" id="giftWriter"><summary>＋ 记下礼物灵感</summary><form class="plus-form gift-form" id="giftForm">
+        <div class="plus-form-title"><strong id="giftFormTitle">记下一个礼物灵感</strong><small>仅存本机，完整备份会包含这份清单。</small></div>
         <div class="plus-form-grid gift-form-grid">
-          <label class="field plus-field-wide">礼物名称<input id="giftTitle" maxlength="60" required placeholder="例如：她提过一次的相机包" /></label>
-          <label class="field">送给谁<select id="giftForWhom"><option value="her">送给她</option><option value="me">送给我</option><option value="us">给我们</option></select></label>
+          <label class="field plus-field-wide">礼物名称<input id="giftTitle" maxlength="60" required placeholder="例如：对方提过一次的相机包" /></label>
+          <label class="field">送给谁<select id="giftForWhom"><option value="her">送给对方</option><option value="me">送给我</option><option value="us">给我们</option></select></label>
           <label class="field">状态<select id="giftStatus"><option value="idea">灵感</option><option value="planned">准备中</option><option value="bought">已购买</option><option value="given">已送出</option></select></label>
         <details class="plus-form-more">
           <summary>场合、日期、预算与链接</summary>
@@ -536,7 +549,7 @@
         </details>
         </div>
         <div class="plus-form-actions"><button class="text-button" id="giftCancelEdit" type="button">清空</button><button class="primary-button" id="giftSubmit" type="submit">收进礼物清单</button></div>
-      </form>
+      </form></details>
       <div class="plus-toolbar" role="group" aria-label="礼物筛选"><button type="button" data-gift-filter="active" class="is-active">进行中</button><button type="button" data-gift-filter="given">已送出</button><button type="button" data-gift-filter="all">全部</button></div>
       <div class="plus-gift-grid" id="giftList"></div>`;
     lifeView.append(section);
@@ -560,11 +573,11 @@
     });
     const filtered = preferences.filter((item) => preferenceFilter === 'all' || preferenceFilter === item.person).sort((a, b) => `${a.category}${b.updatedAt}`.localeCompare(`${b.category}${a.updatedAt}`));
     if (!filtered.length) {
-      list.innerHTML = '<div class="plus-empty"><strong>还没有偏好记录</strong><p>她随口说过的不喜欢，也值得认真记住。</p></div>';
+      list.innerHTML = '<div class="plus-empty"><strong>还没有偏好记录</strong><p>对方随口说过的不喜欢，也值得认真记住。</p></div>';
       return;
     }
     list.innerHTML = filtered.map((item) => `<article class="plus-preference-card type-${item.type}" data-preference-id="${escapeHTML(item.id)}">
-      <div class="plus-card-top"><span class="plus-status">${item.person === 'me' ? '我的' : '她的'}${item.type === 'dislike' ? '不喜欢' : '喜欢'}</span><span>${escapeHTML(item.category)}</span></div>
+      <div class="plus-card-top"><span class="plus-status">${escapeHTML(window.OURS_NAMES.name(item.person === 'me' ? 'owner' : 'member'))+' · '}${item.type === 'dislike' ? '不喜欢' : '喜欢'}</span><span>${escapeHTML(item.category)}</span></div>
       <h3>${escapeHTML(item.title)}</h3>
       ${item.notes ? `<p>${escapeHTML(item.notes)}</p>` : ''}
       <div class="plus-card-actions"><button type="button" data-preference-edit="${escapeHTML(item.id)}">编辑</button><button type="button" data-preference-remove="${escapeHTML(item.id)}">删除</button></div>
@@ -572,6 +585,8 @@
   }
 
   function fillPreferenceForm(item = null) {
+    $('#preferenceWriter').open=Boolean(item);
+    if(item) $('#preferenceWriter').scrollIntoView({block:'start'});
     editingPreferenceId = item?.id || '';
     $('#preferencePerson').value = item?.person || 'her';
     $('#preferenceType').value = item?.type || 'like';
@@ -627,16 +642,16 @@
   }
 
   function drawGiftDecision() {
-    const likes = preferences.filter((item) => item.person === 'her' && item.type === 'like');
+    const likes = preferences.filter((item) => item.person === (window.OURS_NAMES.role()==='member'?'me':'her') && item.type === 'like');
     const ideas = gifts.filter((gift) => gift.forWhom === 'her' && ['idea', 'planned'].includes(gift.status));
     const output = $('#giftDecisionResult');
     if (!output) return;
     if (!likes.length && !ideas.length) {
-      decisionText = '先记下她喜欢的一件小事，或收藏一个礼物灵感，我再帮你搭一个方向。';
+      decisionText = '先记下对方喜欢的一件小事，或收藏一个礼物灵感，我再帮你搭一个方向。';
     } else {
       const like = likes.length ? likes[Math.floor(Math.random() * likes.length)] : null;
       const gift = ideas.length ? ideas[Math.floor(Math.random() * ideas.length)] : null;
-      decisionText = gift && like ? `可以从“${gift.title}”开始，再顺着她喜欢的“${like.title}”准备一个小细节。` : gift ? `这次先看看“${gift.title}”，把它慢慢准备成惊喜。` : `她喜欢“${like.title}”，可以围绕这个方向挑一份礼物。`;
+      decisionText = gift && like ? `可以从“${gift.title}”开始，再顺着对方喜欢的“${like.title}”准备一个小细节。` : gift ? `这次先看看“${gift.title}”，把它慢慢准备成惊喜。` : `对方喜欢“${like.title}”，可以围绕这个方向挑一份礼物。`;
     }
     output.textContent = decisionText;
     output.classList.remove('is-revealed');
@@ -654,20 +669,20 @@
         <div><span>Little things we remember</span><h2>我们的喜好</h2></div>
         <small>把随口说过的小事记下来，不必每次都重新问。</small>
       </header>
-      <form class="plus-form preference-form" id="preferenceForm">
+      <details class="write-panel" id="preferenceWriter"><summary>＋ 添加喜好</summary><form class="plus-form preference-form" id="preferenceForm">
         <div class="plus-form-grid preference-form-grid">
-          <label class="field">是谁<select id="preferencePerson"><option value="her">她的</option><option value="me">我的</option></select></label>
+          <label class="field">是谁<select id="preferencePerson"><option value="her">对方的</option><option value="me">我的</option></select></label>
           <label class="field">类型<select id="preferenceType"><option value="like">喜欢</option><option value="dislike">不喜欢</option></select></label>
           <label class="field">分类<select id="preferenceCategory"><option>食物</option><option>礼物</option><option>体验</option><option>习惯</option><option>其他</option></select></label>
           <label class="field plus-field-wide">具体内容<input id="preferenceTitle" maxlength="60" required placeholder="例如：不喜欢香菜 / 喜欢木质香" /></label>
           <label class="field plus-field-wide">备注<input id="preferenceNotes" maxlength="120" placeholder="补充一点背景" /></label>
         </div>
         <div class="plus-form-actions"><button class="text-button" id="preferenceCancelEdit" type="button">清空</button><button class="primary-button" id="preferenceSubmit" type="submit">记下来</button></div>
-      </form>
-      <div class="plus-toolbar" role="group" aria-label="喜好筛选"><button type="button" data-preference-filter="all" class="is-active">全部</button><button type="button" data-preference-filter="her">她的</button><button type="button" data-preference-filter="me">我的</button></div>
+      </form></details>
+      <div class="plus-toolbar" role="group" aria-label="喜好筛选"><button type="button" data-preference-filter="all" class="is-active">全部</button><button type="button" data-preference-filter="her">对方的</button><button type="button" data-preference-filter="me">我的</button></div>
       <div class="plus-preference-grid" id="preferenceList"></div>
       <div class="plus-decision">
-        <div><span>Gift compass</span><h3>不知道送什么时，先从这里开始。</h3><p id="giftDecisionResult">把礼物灵感和她喜欢的事放在一起，会更容易找到方向。</p></div>
+        <div><span>Gift compass</span><h3>不知道送什么时，先从这里开始。</h3><p id="giftDecisionResult">把礼物灵感和对方喜欢的事放在一起，会更容易找到方向。</p></div>
         <button type="button" id="giftDecisionButton">帮我找一个方向</button>
       </div>`;
     const giftSection = $('#giftShelf', lifeView);
@@ -689,7 +704,7 @@
   function renderVisiblePlus(route = activeRoute()) {
     if (route === 'today') renderHomeTodos();
     if (route === 'plans') { buildTodoSection(); renderTodoModule(); }
-    if (route === 'life') { buildGiftSection(); buildPreferenceSection(); renderGifts(); renderPreferences(); }
+    if (route === 'us') { buildGiftSection(); buildPreferenceSection(); renderGifts(); renderPreferences(); }
   }
 
   function initTogetherPlus() {

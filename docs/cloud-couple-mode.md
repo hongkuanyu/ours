@@ -36,11 +36,16 @@ window.OURS_CLOUD_CONFIG = Object.freeze({
 ```
 
 5. 在「我们 → 双人空间」用账号 A 点「创建空间并同步」。用另一部手机扫码，登录账号 B，点「确认加入并同步」。需要邮件验证时，验证后回到原扫码页登录。已配对的用户直接登录，在新设备上确认开启同步。
-6. 核对 A 的「我的厨房」和 B 的「我的菜单」。B 点菜后，在 A 的厨房确认菜名及备注。核对两端的「已配对」和各自最近同步时间。
+6. 核对双方的昵称。B 点菜后，在 A 的「吃饭」确认菜名和备注，试用「我来做」和「可以开饭了」。再交换一次做饭人，确认分工只影响这一餐。核对两端的「已配对」和各自最近同步时间。
 
 ### 升级已有空间
 
-已有数据库只需执行 `supabase/migrations/202612170001_pair_status.sql`。创建者沿用 `owner` 身份，加入者沿用 `member` 身份。成员查询独立于同步授权。成功完成记录和照片同步后，服务端才写入当前成员的 `last_sync_at`。旧客户端还没有上报时显示「尚未同步」。
+已启用活动通知的旧数据库按顺序执行以下尚未应用的迁移。新安装使用最新版 `supabase/schema.sql`，已包含两项修复。
+
+1. `supabase/migrations/202612170001_pair_status.sql` 增加双人配对状态。创建者沿用 `owner` 身份，加入者沿用 `member` 身份。成员查询独立于同步授权。成功完成记录和照片同步后，服务端才写入当前成员的 `last_sync_at`。旧客户端还没有上报时显示「尚未同步」。
+2. `supabase/migrations/202612170002_sync_empty_next_meeting.sql` 允许「下次见面」留空。PostgREST 会将空日期参数解码成 SQL NULL，函数仅为这项记录将其还原成 JSON null，保留数据库非空约束。
+
+若先前因空日期中断，先在保存原图的设备打开「我们 → 双人空间 → 立即同步」，成功后再同步另一台设备。两台设备都完成前保留本机数据，避免卸载或清除站点存储。
 
 在项目根目录执行 `npm ci` 和 `npx playwright install chromium`，再执行 `npm run test:pairing`。测试使用隔离浏览器、模拟登录接口和内存 PostgreSQL，实际解码二维码并运行邀请与同步函数。也可以通过 `CHROME_BIN` 指定已有的 Chromium。
 7. 在 Supabase 检查 Storage Bucket 必须保持 private，且 SQL 中的所有 RLS 策略存在。

@@ -18,12 +18,12 @@
   const cloudEnabled = configured && (String(config.url).startsWith('https://') || configuredLocalhost);
   const bucket = config.coupleBucket || 'ours-couple-media';
   const localRecordKeys = [
-    'ours-supper-cart-v2', 'ours-supper-last-order-v2', 'ours-custom-dishes-v1',
+    'ours-supper-last-order-v2', 'ours-custom-dishes-v1',
     'ours-supper-wishes-v2', 'ours-supper-heart-v2', 'ours-memories-v1',
     'ours-cooking-v1', 'ours-shopping-v1', 'ours-next-meeting-v1',
     'ours-daily-notes-v1', 'ours-profile-v1', 'ours-events-v1',
     'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-todos-v1',
-    'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1',
+    'ours-preferences-v1',
     'ours-relationship-log-v1'
   ];
   const recordLabels = {
@@ -34,10 +34,8 @@
     'ours-weekly-menu-v1': '每周菜单',
     'ours-shopping-v1': '采购清单',
     'ours-todos-v1': '共同待办',
-    'ours-gifts-v1': '礼物',
     'ours-preferences-v1': '喜好',
     'ours-daily-notes-v1': '日记',
-    'ours-diary-drafts-v1': '日记草稿',
     'ours-profile-v1': '双人档案',
     'ours-cooking-v1': '做菜记录',
   };
@@ -343,10 +341,11 @@
   }
 
   function enqueueLocalChange(key, { force = false } = {}) {
-    if (!couple?.id || !cloudEnabled || !settings.syncEnabled) return false;
+    if (!localRecordKeys.includes(key) || !couple?.id || !cloudEnabled || !settings.syncEnabled) return false;
     const raw = currentRaw(key);
     if (raw === null || (!force && raw === getMeta(key).raw)) return false;
     if (conflicts[key]) return false;
+    if (!force && queue.some(item => item.key === key && item.raw === raw && item.baseVersion === getMeta(key).version)) return false;
     let payload;
     try { payload = JSON.parse(raw); } catch { return false; }
     removeQueueKey(key);
@@ -564,8 +563,7 @@
     const remotePhotos = await rpc('ours_list_photos', { p_couple_id: couple.id });
     if (!Array.isArray(remotePhotos)) throw new Error('无法读取云端照片。');
     const remoteMap = new Map(remotePhotos.map((photo) => [photo.id, photo]));
-    const localPhotos = await store.listPhotos();
-    const localMap = new Map(localPhotos.map((photo) => [photo.id, photo.blob]));
+    const localIds = new Set(await store.listPhotoIds());
     // Orphaned files from an older edit must not be copied back to either phone.
     const referenced = new Set();
     const collect = value => {
@@ -575,11 +573,12 @@
       Object.values(value).forEach(collect);
     };
     for (const key of ['ours-profile-v1','ours-memories-v1','ours-cooking-v1']) collect(store.getJSON(key,null));
-    const tasks = [...referenced].filter(id=>!remoteMap.has(id)||!localMap.has(id));
+    const tasks = [...referenced].filter(id=>!remoteMap.has(id)||!localIds.has(id));
+    let missing = 0;
     for (const [i,id] of tasks.entries()) {
-      const local=localMap.get(id);
+      const local=localIds.has(id) ? await store.getPhoto(id) : null;
       const remote=remoteMap.get(id);
-      if (!local && !remote) throw new Error('部分照片在本机和云端均未找到，请从另一台设备同步。');
+      if (!local && !remote) { missing++; continue; }
       reportSync(`${local?'上传':'下载'}照片 ${i+1}/${tasks.length}`);
       if(local) await uploadPhoto(id,local);
       else {
@@ -587,6 +586,7 @@
         remoteAppliedThisSync=true;
       }
     }
+    if (missing) throw new Error('有 ' + missing + ' 张照片在本机和云端均未找到，请从另一台设备同步。');
   }
 
   function reportSync(detail='') {
@@ -682,7 +682,7 @@
     }).join('')}</div>`;
   }
 
-  const consent = '开启同步后，本机已有的记录和相册照片会上传到这个空间，双方都能查看。';
+  const consent = '开启后，档案、照片、已保存的心里话、点单和共同计划会同步给对方。此版本不再同步草稿、未提交的菜和礼物清单。';
 
   function accountLine() {
     return `<div class="cloud-account"><span>${escapeHTML(session.user?.email || '已登录')}</span>
@@ -692,7 +692,7 @@
   function authForm(incoming) {
     return `<form id="cloudAuthForm" class="cloud-auth-form">
       <div class="cloud-form-intro">
-        <strong>${incoming ? '宝宝，来点菜吧' : signupMode ? '创建你的账号' : '欢迎回来'}</strong>
+        <strong>${incoming ? '收到一份邀请' : signupMode ? '创建你的账号' : '欢迎回来'}</strong>
         <small>${incoming ? '邀请已保留。用你自己的邮箱登录或注册，下一步确认加入。'
           : '两人各用自己的邮箱。登录后可以创建空间，或用对方的邀请加入。'}</small>
       </div>
@@ -725,7 +725,7 @@
     if (!invite) return `<div class="cloud-actions"><button type="button" class="primary-button" data-cloud-action="invite">生成邀请二维码</button></div>`;
     return `<div class="cloud-invitation">
       <div id="cloudQR" role="img" aria-label="双人空间的一次性邀请二维码"></div>
-      <div><strong>邀请宝宝来点菜</strong><p>用手机相机扫码，登录后确认加入。<br>限用一次，${pair.timeLabel(invite.expires)} 失效。</p>
+      <div><strong>邀请${escapeHTML(window.OURS_NAMES.other(couple.role))}加入</strong><p>用手机相机扫码，登录后确认加入。<br>限用一次，${pair.timeLabel(invite.expires)} 失效。</p>
         <div class="cloud-actions"><button type="button" data-cloud-action="copy-link">复制邀请链接</button>
           <button type="button" data-cloud-action="invite">重新生成</button></div>
         <details><summary>查看邀请码</summary><code>${invite.token}</code></details>
@@ -743,10 +743,10 @@
     return `${invitationCard()}
       <div class="pair-log">
         <div><strong>${escapeHTML(couple.name)}</strong><button type="button" data-cloud-action="refresh-pair">刷新状态</button></div>
-        <div><span>我 · ${chef ? '主厨' : '专属食客'}</span><span>最近同步　${pair.timeLabel(pairStatus?.my_last_sync_at || syncMeta.lastSyncAt)}</span></div>
-        <div><span>对方 · ${chef ? '专属食客' : '主厨'}</span><span id="partnerSync">${partnerState}${joined() ? '　' + (pairStatus.partner_last_sync_at ? '最近同步 ' + pair.timeLabel(pairStatus.partner_last_sync_at) : '尚未同步') : ''}</span></div>
+        <div><span>我 · ${escapeHTML(window.OURS_NAMES.self(couple.role))}</span><span>最近同步　${pair.timeLabel(pairStatus?.my_last_sync_at || syncMeta.lastSyncAt)}</span></div>
+        <div><span>对方 · ${escapeHTML(window.OURS_NAMES.other(couple.role))}</span><span id="partnerSync">${partnerState}${joined() ? '　' + (pairStatus.partner_last_sync_at ? '最近同步 ' + pair.timeLabel(pairStatus.partner_last_sync_at) : '尚未同步') : ''}</span></div>
       </div>
-      <div class="cloud-actions"><button class="primary-button" type="button" data-cloud-action="open-life">${chef ? '进入我的厨房' : '打开我的菜单'}</button></div>
+      <div class="cloud-actions"><button class="primary-button" type="button" data-cloud-action="open-life">${chef ? '看今天的菜' : '去选菜'}</button></div>
       ${syncActions}
       ${queue.length ? `<small>还有 ${queue.length} 项待上传</small>` : ''}
       ${Object.keys(conflicts).length ? `<div class="cloud-conflicts"><h3>选择要保留的记录</h3>${renderConflicts()}</div>` : ''}
@@ -910,6 +910,9 @@
   }
 
   document.addEventListener('ours:invite-received', renderCloudPanel);
+  document.addEventListener('ours:cooking-changed', () => {
+    if (session?.access_token && !applyingRemote) scheduleSync();
+  });
   document.addEventListener('ours:route-changed', event => {
     if (event.detail.route === 'us' && !busy) refreshPair();
     renderCloudPanel();
@@ -958,6 +961,10 @@
     createInvite,
     acceptInvite,
     syncNow,
+    isOrderSynced: () => {
+      const key = 'ours-supper-last-order-v2';
+      return Boolean(currentRaw(key)) && currentRaw(key) === getMeta(key).raw && !conflicts[key];
+    },
     isTimeSynced: () => !syncMeta.syncIncomplete && Boolean(syncMeta.lastSyncAt) &&
       ['ours-memories-v1','ours-relationship-log-v1'].every(k=>currentRaw(k)===null || currentRaw(k)===getMeta(k).raw),
     getStatus: () => ({ statusText, lastError, syncing, queue: queue.length, conflicts: Object.keys(conflicts).length }),

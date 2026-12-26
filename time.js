@@ -10,7 +10,7 @@
   const today = () => iso(new Date());
   const dateText = d => `${Number(d.slice(5,7))} 月 ${Number(d.slice(8,10))} 日`;
   const role = () => window.OURS_CLOUD?.getAuth()?.couple?.role || 'local';
-  const author = who => who === 'owner' ? '主厨' : who === 'member' ? '专属食客' : '我们';
+  const author = who => ['owner','member'].includes(who) ? window.OURS_NAMES.name(who) : '我们';
   const ids = m => [m.photoId, ...list(m.photoIds)].filter(Boolean);
   const list = rows => Array.isArray(rows) ? rows : [];
   const raw = () => list(store.getJSON(key, []));
@@ -86,36 +86,86 @@
       img.src = src;
     });
   }
-  // Revoke offscreen thumbnails and limit simultaneous full-resolution decodes.
+  // Only compressed thumbnails stay in memory. Never put private photos in the PWA cache.
+  const thumbs = new Map();
   const waiting = new Set();
+  const pending = new Map();
+  let retained = 0;
   let decodes = 0;
+  const budget = 8 * 1024 * 1024;
+
+  function dropThumb(key) {
+    retained -= thumbs.get(key)?.size || 0;
+    thumbs.delete(key);
+  }
+  function thumbnail(id,size) {
+    const key = size + ':' + id;
+    const hit = thumbs.get(key);
+    if (hit) {
+      thumbs.delete(key);
+      thumbs.set(key,hit);
+      return hit;
+    }
+    if (pending.has(key)) return pending.get(key);
+    const request = store.getPhoto(id).then(blob=>blob && scaled(blob,size,.83)).then(result=>{
+      if (!result || pending.get(key)!==request) return null;
+      thumbs.set(key,result);
+      retained += result.size;
+      while (retained > budget || thumbs.size > 96) dropThumb(thumbs.keys().next().value);
+      return result;
+    }).finally(()=>{ if (pending.get(key)===request) pending.delete(key); });
+    pending.set(key,request);
+    return request;
+  }
   async function hydrate() {
     if (decodes >= 2 || !waiting.size) return;
     const el = waiting.values().next().value;
     waiting.delete(el);
+    const pass = el.inRange;
     decodes++;
     try {
-      const blob = await store.getPhoto(el.dataset.timePhoto);
-      if (!blob) { el.alt = '等待同步'; return; }
-      const thumb = await scaled(blob,el.closest('#todayCover') ? 1280 : el.closest('.story-pics') ? 720 : 400,.83);
-      if (!el.isConnected || !el.inRange) return;
+      const size = el.closest('#todayCover,#usPortrait') ? 1280 : el.closest('.story-pics') ? 720 : 400;
+      const thumb = await thumbnail(el.dataset.timePhoto,size);
+      if (!el.isConnected || el.inRange !== pass) return;
+      if (!thumb) { el.alt = '等待同步'; return; }
       const url = URL.createObjectURL(thumb);
       urls.set(el,url);
+      el.alt = el.dataset.originalAlt || '';
       el.src = url;
-    } catch { el.alt = '暂时无法预览'; }
+    } catch { if (el.inRange===pass) el.alt = '暂时无法预览'; }
     finally { decodes--; hydrate(); }
   }
+  function queuePhoto(el) {
+    if (!el.isConnected || el.inRange) return;
+    el.dataset.originalAlt ??= el.alt;
+    el.inRange = Symbol();
+    waiting.add(el);
+    hydrate();
+  }
   function release(el) {
-    el.inRange = false;
+    el.inRange = null;
     waiting.delete(el);
     if (urls.has(el)) URL.revokeObjectURL(urls.get(el));
     urls.delete(el);
     el.removeAttribute('src');
   }
+  document.addEventListener('ours:photo-changed', event => {
+    const id = event.detail?.id;
+    for (const key of [...thumbs.keys(),...pending.keys()]) {
+      if (id && key.slice(key.indexOf(':')+1)!==id) continue;
+      dropThumb(key);
+      pending.delete(key);
+    }
+    document.querySelectorAll('[data-time-photo]').forEach(el => {
+      if (!el.inRange || (id && el.dataset.timePhoto!==id)) return;
+      release(el);
+      queuePhoto(el);
+    });
+  });
   const observer = new IntersectionObserver(entries => {
     for (const {target:el,isIntersecting} of entries) {
       if (!isIntersecting) release(el);
-      else if (!el.inRange) { el.inRange = true; waiting.add(el); hydrate(); }
+      else queuePhoto(el);
     }
   }, {rootMargin:'320px'});
   function replace(el, html) {
@@ -133,31 +183,52 @@
   function coverPhoto(rows) {
     const photos = rows.filter(m => m.photoId);
     const pinned = localStorage.getItem(coverKey);
+    if (pinned === 'shore') return '';
     if (pinned === 'shuffle') return photos[Math.floor(Date.now()/86400000) % photos.length]?.photoId;
     if (photos.some(m => ids(m).includes(pinned))) return pinned;
     const profile = store.getJSON('ours-profile-v1', {});
     return profile?.photoId || photos.find(m => m.date < today() && m.date.slice(5) === today().slice(5))?.photoId || photos[0]?.photoId;
   }
   function home(rows) {
+    if (!window.OURS_APP_SHELL) return;
     const photo = coverPhoto(rows);
-    const entry = rows.find(m => photo && ids(m).includes(photo));
-    const signature = JSON.stringify([photo, rows.slice(0,6), role(), $('#daysNumber').textContent]);
+    const entry = photo && rows.find(m => ids(m).includes(photo));
+    const days = $('#daysNumber').textContent;
+    const profile = store.getJSON('ours-profile-v1', {}) || {};
+    const signature = JSON.stringify([photo, entry?.title, entry?.date, rows.slice(0,3), rows.length, profile.myName, profile.herName, days, today()]);
     if (signature === homeSignature) return;
     homeSignature = signature;
-    const guest = role() === 'member';
+    const icon = window.OURS_APP_SHELL.icon;
+    const date = new Intl.DateTimeFormat('zh-CN', {month:'long',day:'numeric',weekday:'long'}).format(new Date());
+    const shore = '<picture class="shore"><source media="(min-width: 690px)" srcset="assets/shore.webp"><img src="assets/shore-small.webp" fetchpriority="high" loading="lazy" decoding="async" alt=""></picture>';
+    const cover = photo ? image(photo,'我们的封面') : shore;
     replace($('#todayCover'),`<div class="time-cover ${photo ? 'has-cover' : ''}">
-      ${photo ? image(photo,'首页照片') : ''}
-      <span>在一起的第 ${esc($('#daysNumber').textContent)} 天</span>
-      <button data-cover-settings aria-label="选择首页照片">换封面</button>
+      ${cover.replace('loading="lazy"', 'loading="eager"')}
       <button class="cover-open" ${entry ? `data-story="${esc(entry.id)}"` : 'data-cover-settings'}>
-        <strong>${esc(entry?.title || (photo ? '我们的日子' : '把今天留在这里'))}</strong>
-        <small>${entry ? esc([entry.date,entry.location].filter(Boolean).join(' · ')) : photo ? '查看封面设置' : '选一张合照，做我们的封面'}</small>
-      </button></div>
-      <div class="time-primary"><button class="wine-btn" data-new>＋ 记录今天</button>
-        <button ${guest?'data-app-action="menu"':'data-kitchen'}>${guest ? '去点菜' : role() === 'owner' ? '我的厨房' : '去点菜'} ↗</button></div>`);
-    replace($('#recentStories'),`<div class="time-row"><h3>最近的时光</h3><button data-time-all>查看全部 ↗</button></div>${rows.length ?
-      `<div class="story-recent">${rows.slice(0,3).map(m=>`<button data-story="${esc(m.id)}">${m.photoId ? image(m.photoId) : `<b>${esc(m.text || m.title)}</b>`}<span>${esc(m.photoId ? m.title : dateText(m.date))}</span></button>`).join('')}</div>` :
-      '<button class="time-start" data-new>存几张照片，或写下今天发生的事。</button>'}`);
+        <small>${esc(date)}</small>
+        <strong>在一起 <em>${esc(days)}</em> 天</strong>
+        ${entry ? `<span>${esc(entry.title || dateText(entry.date))} ${icon('chevron')}</span>` : ''}
+      </button>
+      <button class="cover-change" data-cover-settings aria-label="选择首页照片">${icon('memories')}<span>换封面</span></button>
+      </div>
+      <div class="time-primary">
+        <button data-new>${icon('camera')}记时光</button>
+        <button data-app-action="new-event">${icon('plans')}约个会</button>
+        <button data-app-action="new-note">${icon('letter')}写心里话</button>
+      </div>`);
+    if (!portrait.isConnected) $('.app-view--us .app-page-intro')?.prepend(portrait);
+    const us = portrait;
+    if (us) {
+      const count = rows.reduce((sum,m) => sum + ids(m).length,0);
+      const names = [profile.myName || window.OURS_CONFIG.myName, profile.herName || window.OURS_CONFIG.herName];
+      replace(us,`${cover}<div class="us-names"><small>在一起的第 ${esc(days)} 天</small>
+        <strong>${esc(names[0])} ${icon('us')} ${esc(names[1])}</strong></div>
+        <button data-portrait-cover aria-label="更换封面">${icon('camera')}</button>
+        <button class="us-archive" data-time-all>${rows.length} 条时光　·　${count} 张照片 ${icon('chevron')}</button>`);
+    }
+    replace($('#recentStories'),`<div class="time-row"><h3>最近的时光</h3><button data-time-all>全部时光 ${icon('chevron')}</button></div>${rows.length ?
+      `<div class="story-recent">${rows.slice(0,3).map(m=>`<button data-story="${esc(m.id)}">${m.photoId ? image(m.photoId) : `<b>${esc(m.text || m.title)}</b>`}<span>${esc(m.title || dateText(m.date))}</span><small>${esc(dateText(m.date))}</small></button>`).join('')}${rows.length===1?`<button class="story-add" data-new>${icon('plus')}记录今天</button>`:''}</div>` :
+      `<button class="time-start" data-new><i>${icon('camera')}</i><span><strong>存下第一张合照</strong><small>也可以只写一句今天的心情</small></span>${icon('chevron')}</button>`}`);
   }
 
   function pictures(m,full=false) {
@@ -189,16 +260,21 @@
     const [y,m] = day.split('-').map(Number);
     const start = (new Date(y,m-1,1).getDay()+6)%7;
     const days = new Date(y,m,0).getDate();
+    const byDate = new Map();
+    for (const row of rows) {
+      if (!byDate.has(row.date)) byDate.set(row.date,[]);
+      byDate.get(row.date).push(row);
+    }
     const cells = Array.from({length:days},(_,i)=>{
       const date=day.slice(0,8)+pad(i+1);
-      const matches=rows.filter(row => row.date===date);
+      const matches=byDate.get(date)||[];
       const pic=matches.find(row=>row.photoId)?.photoId;
       return `<button data-day="${date}" aria-label="${date}，${matches.length} 条" aria-pressed="${day===date}" class="${matches.length?'marked':''}">${pic?image(pic):''}<span>${i+1}</span></button>`;
     }).join('');
     return `<div class="time-row month-row"><button data-step="-1" aria-label="上个月">‹</button><strong>${y} 年 ${m} 月</strong><button data-step="1" aria-label="下个月">›</button></div>
       <div class="story-calendar">${[...'一二三四五六日'].map(t=>`<small>${t}</small>`).join('')}${'<i></i>'.repeat(start)}${cells}</div>
       <div class="time-row"><h3>${dateText(day)}</h3><button data-new="${day}">＋ 记录这一天</button></div>
-      ${rows.filter(row=>row.date===day).map(card).join('')||'<p class="time-hint">这天还没有符合条件的记录。</p>'}`;
+      ${(byDate.get(day)||[]).map(card).join('')||'<p class="time-hint">这天还没有符合条件的记录。</p>'}`;
   }
   function render(route) {
     if (!ready) return;
@@ -220,6 +296,13 @@
     const visible=rows.filter(m=>(view==='month'||!year||m.date.startsWith(year)) &&
       (!filter || (filter==='star' ? m.favorite : filter.startsWith('@') ? m.album===filter.slice(1) : (m.type||'daily')===filter)));
     const trash=raw().filter(m=>m?.deleted && m.deletedAt);
+    const empty = !rows.length;
+    $('.time-views').hidden = empty || recycle;
+    $('.time-filters').hidden = empty && !trash.length && !recycle;
+    $('.time-footer').hidden = empty && !trash.length;
+    $('#timeFilter').hidden = empty || recycle;
+    $('#timeYear').hidden = empty || recycle || view==='month' || years.length < 2;
+    $('[data-recycle]').hidden = !trash.length && !recycle;
     let html;
     if (recycle) html=`<p class="time-hint">移入这里的记录和照片仍占用空间，可随时恢复。</p>${trash.map(m=>`<div class="time-row"><span>${esc(m.title)} · ${ids(m).length} 张</span><button data-restore="${esc(m.id)}">恢复</button></div>`).join('')||'<p>最近没有删除记录。</p>'}`;
     else html = view==='month' ? month(visible) : group(visible,view==='wall');
@@ -227,8 +310,8 @@
     if (!html) html=`<div class="time-blank"><div class="time-print"></div><h3>${filter||year?'没有符合条件的时光':view==='wall'?'把喜欢的照片放在一起':'今天有什么想留下的？'}</h3>
       <p>${filter||year?'可换一个分类或年份。':'可以只选照片，也可以只写一句话。'}</p><button class="wine-btn" ${filter||year?'data-clear':'data-new'}>${filter||year?'查看全部':'记录第一段时光'}</button></div>`;
     if (html !== lastSignature) { replace($('#timeBody'),html); lastSignature=html; }
-    store.listPhotos().then(files=>{
-      $('#timeSpace').textContent=`本机照片占用 ${(files.reduce((s,f)=>s+f.blob.size,0)/1048576).toFixed(1)} MB`;
+    store.photoBytes().then(bytes=>{
+      $('#timeSpace').textContent=`本机照片占用 ${(bytes/1048576).toFixed(1)} MB`;
     }).catch(()=>{ $('#timeSpace').textContent='暂时无法读取照片空间'; });
   }
 
@@ -241,6 +324,7 @@
   function chooseCover() {
     const photos=all().flatMap(ids);
     open(head('首页照片') + `<p class="time-hint">只更改这台设备的展示。也可以在小档案里单独上传一张封面。</p>
+      <button class="cover-choice" data-cover="shore"><img src="assets/shore-small.webp" alt="">海边日落</button>
       <div class="time-tools"><button data-cover="">自动选择</button>${photos.length?'<button data-cover="shuffle">每天轮换</button>':''}
       <button data-profile>打开小档案</button></div><div class="photo-wall">${photos.map(id=>`<button data-cover="${esc(id)}" aria-label="设为首页照片">${image(id)}</button>`).join('')}</div>`);
   }
@@ -260,7 +344,7 @@
       ${m.wishId?'<button data-wish>查看愿望</button>':''}
       <button data-star>${m.favorite?'★ 已收藏':'☆ 收藏'}</button><button data-edit>编辑</button><button data-trash>移到最近删除</button>
       </div>
-      <h4>我们的留言</h4><div class="time-comments">${list(m.comments).map(c=>`<p><small>${author(c.by)} · ${esc(c.at?.slice(0,10))}</small>${esc(c.text)}</p>`).join('')}</div>
+      <h4>我们的留言</h4><div class="time-comments">${list(m.comments).map(c=>`<p><small>${esc(author(c.by))} · ${esc(c.at?.slice(0,10))}</small>${esc(c.text)}</p>`).join('')}</div>
       <form id="timeComment"><input aria-label="留言" required maxlength="500" placeholder="写下你记得的细节"><button class="wine-btn" type="submit">留言</button></form></article>`);
   }
 
@@ -471,7 +555,7 @@
     if ('new' in d || button.id==='addMemory') return edit(null,{date:d.new||today()});
     if ('timeAll' in d) { view='feed'; recycle=false; filter=year=''; return window.OURS_APP_SHELL.navigate('memories'); }
     if ('kitchen' in d) return window.OURS_APP_SHELL.navigate('life');
-    if ('coverSettings' in d) return chooseCover();
+    if ('coverSettings' in d || 'portraitCover' in d) return chooseCover();
     if ('cover' in d) { localStorage.setItem(coverKey,d.cover); dialog.close(); homeSignature=''; return render(); }
     if ('profile' in d) { dialog.close(); return $('#openProfile').click(); }
     if ('syncLabel' in d) {
@@ -528,13 +612,13 @@
       return zoom(Math.max(0,gallery.findIndex(p=>p.m.id===m.id&&p.id===ids(m)[Number(d.zoom)])));
     }
     if ('story' in d) { if(viewer.open) viewer.close(); return show(d.story); }
-    if ('close' in d) return dialog.close();
-    if ('remove' in d) {
+    if ('close' in d) { if (allowClose()) dialog.close(); return; }
+    if ('remove' in d) { draft.changed=true;
       const [item]=draft.items.splice(Number(d.remove),1);
       if(item.url) URL.revokeObjectURL(item.url);
       return previewDraft();
     }
-    if ('first' in d) { draft.items.unshift(...draft.items.splice(Number(d.first),1));return previewDraft(); }
+    if ('first' in d) { draft.changed=true; draft.items.unshift(...draft.items.splice(Number(d.first),1));return previewDraft(); }
     if ('restore' in d) {
       const m=raw().find(m=>m.id===d.restore && m.deletedAt);
       if(m) {write({...m,deleted:false,deletedAt:null}); toast('已恢复到时光');}
@@ -560,15 +644,27 @@
     if ('event' in d) {dialog.close();document.dispatchEvent(new CustomEvent('ours:open-event',{detail:{id:m.eventId}}));}
     if ('wish' in d) {dialog.close();document.dispatchEvent(new CustomEvent('ours:focus-wish',{detail:{id:m.wishId}}));}
   }
+  const portrait = document.createElement('div');
+  function allowClose(){
+    return !draft || (!draft.busy && (!draft.changed || confirm('放弃这次未保存的文字和照片？')));
+  }
   function init() {
     if(ready) return;
     ready=true;
-    for(const el of [$('#todayCover'),$('#recentStories'),$('#memories'),dialog,viewer]) el.addEventListener('click', e=>{
+    portrait.id='usPortrait';
+    $('.app-view--us .app-page-intro')?.prepend(portrait);
+    for(const el of [portrait,$('#todayCover'),$('#recentStories'),$('#memories'),dialog,viewer]) el.addEventListener('click', e=>{
       try {click(e);} catch(error) { alert(error.message); }
     });
     $('#timeFilter').onchange=e=>{filter=e.target.value;recycle=false;render();};
     $('#timeYear').onchange=e=>{year=e.target.value;recycle=false;render();};
-    dialog.oncancel=e=>{if(draft?.busy)e.preventDefault();};
+    const dirty=()=>{ if(draft) draft.changed=true; };
+    dialog.addEventListener('input',dirty);
+    dialog.addEventListener('change',dirty);
+    dialog.oncancel=e=>{if(!allowClose())e.preventDefault();};
+    window.addEventListener('beforeunload',e=>{
+      if(dialog.open && draft?.changed){e.preventDefault();e.returnValue='';}
+    });
     dialog.onclose=()=>{
       if(dialog.open) return;
       draft?.items.forEach(item=>{if(item.url)URL.revokeObjectURL(item.url);});
@@ -591,7 +687,6 @@
     document.addEventListener('ours:sync-progress',e=>{syncing=e.detail||'';syncLabels();});
     document.addEventListener('ours:data-changed',e=>{
       if(e.detail?.source==='cloud') {
-        lastSignature=homeSignature='';
         render();
         if(dialog.open && detailId && !$('#timeComment input')?.value) {
           if(find(detailId)) show(detailId); else dialog.close();

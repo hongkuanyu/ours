@@ -1,60 +1,53 @@
-const CACHE_NAME = 'ours-supper-v48';
+const CACHE_NAME = 'ours-supper-v50';
 const APP_SHELL = [
   './time.js', './time.css', './node_modules/qrcode-generator/dist/qrcode.js', './pairing.js',
   './', './index.html', './styles.css', './third-pass.css', './life-tools.css', './app-shell.css', './liquid-dock.css', './together-plus.css', './relationship-log.css', './cloud-sync.css', './notification-center.css', './app.js', './config.js', './cloud-config.js',
   './manifest.webmanifest', './menu-extra.js', './store.js', './profile.js', './features.js', './second-pass.js', './third-pass.js', './life-tools.js', './liquid-dock.js', './app-shell.js', './together-plus.js', './relationship-log.js', './cloud-sync.js', './notification-center.js', './assets/icon.svg', './assets/icon-maskable.svg', './assets/pig-icon.jpg', './assets/icon-192.png', './assets/icon-512.png', './assets/icon-maskable-512.png', './assets/apple-touch-icon.png', './assets/favicon-32.png',
-  './assets/dish-scallop.svg', './assets/dish-pasta.svg', './assets/dish-beef.svg',
-  './assets/dish-soup.svg', './assets/dish-dessert.svg', './assets/dish-drink.svg', './assets/dish-custom.svg',
+  './ours.css', './home.css', './home.js', './assets/herb.svg', './assets/shore-small.webp', './assets/shore.webp', './assets/dish-custom.svg',
+  './assets/menu/scallop.webp', './assets/menu/pasta.webp', './assets/menu/soup.webp', './assets/menu/beef.webp', './assets/menu/dessert.webp', './assets/menu/drink.webp', './assets/menu/shrimp.webp', './assets/menu/pork.webp', './assets/menu/risotto.webp', './assets/menu/noodles.webp', './assets/menu/mapo.webp', './assets/menu/fish.webp', './assets/menu/vegetables.webp', './assets/menu/fries.webp', './assets/menu/matcha.webp', './assets/menu/mango.webp', './assets/menu/peach.webp', './assets/menu/mulled-wine.webp',
   './assets/photo-01.svg', './assets/photo-02.svg', './assets/photo-03.svg', './assets/photo-04.svg'
 ];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+// The build versions this cache with the content of the entire release.
+// Keep the start page available even when a food illustration cannot download.
+const onDemand = url => url.includes('/assets/menu/') || url.endsWith('/shore.webp');
+const known = new Set(APP_SHELL.map(path => new URL(path,self.registration.scope).href));
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(APP_SHELL.filter(path => path !== './' && !onDemand(path))
+      .map(path => new Request(path, {cache:'reload'})));
+    await self.skipWaiting();
+  })());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith('ours-supper-') && name !== CACHE_NAME)
+      .map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-          return response;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
-
-  const networkFirst = event.request.mode === 'navigate' || ['script', 'style'].includes(event.request.destination);
-  if (networkFirst) {
-    event.respondWith(fetch(event.request).then((response) => {
-      if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(event.request, response.clone()));
-      return response;
-    }).catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html'))));
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request).then((response) => {
-        if (response.ok && new URL(event.request.url).origin === self.location.origin) {
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, response.clone()));
-        }
-        return response;
-      }).catch(() => cached);
-      return cached || network;
-    })
-  );
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (!url.href.startsWith(self.registration.scope)) return;
+  const navigation = request.mode === 'navigate';
+  if (!navigation && !known.has(url.href)) return;
+  // Only explicitly bundled app resources are cached, never account/API responses.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(navigation ? './index.html' : request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (!navigation && response.ok && !response.redirected) {
+      try { await cache.put(request, response.clone()); } catch { /* Storage full: still serve the image. */ }
+    }
+    return response;
+  })());
 });
 
 self.addEventListener('push', (event) => {

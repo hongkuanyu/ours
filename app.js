@@ -51,6 +51,13 @@
   }
 
   let toastTimer = 0;
+  function dismissToast() {
+    window.clearTimeout(toastTimer);
+    $('#toast').classList.remove('is-visible');
+  }
+  document.addEventListener('ours:section',dismissToast);
+  document.addEventListener('pointerdown',dismissToast,true);
+  document.addEventListener('keydown',dismissToast,true);
   function showToast(message) {
     const toast = $('#toast');
     toast.textContent = message;
@@ -92,143 +99,6 @@
     } catch {
       showToast('当前浏览器暂时不能播放环境音。');
     }
-  }  function initPointerEffects() {
-    const finePointer = window.matchMedia('(pointer: fine)').matches;
-    if (!finePointer || reducedMotion) return;
-
-    const dot = $('#cursorDot');
-    const ring = $('#cursorRing');
-    let pointerX = window.innerWidth / 2;
-    let pointerY = window.innerHeight / 2;
-    let ringX = pointerX;
-    let ringY = pointerY;
-
-    let cursorFrame = 0;
-    const renderCursor = () => {
-      ringX += (pointerX - ringX) * 0.16;
-      ringY += (pointerY - ringY) * 0.16;
-      dot.style.transform = `translate(${pointerX}px, ${pointerY}px) translate(-50%, -50%)`;
-      ring.style.transform = `translate(${ringX}px, ${ringY}px) translate(-50%, -50%)`;
-      if (!document.hidden) cursorFrame = window.requestAnimationFrame(renderCursor);
-    };
-    renderCursor();
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
-        window.cancelAnimationFrame(cursorFrame);
-        renderCursor();
-      }
-    });
-
-    let glowFrame = 0;
-    document.addEventListener('pointermove', (event) => {
-      pointerX = event.clientX;
-      pointerY = event.clientY;
-      if (glowFrame) return;
-      glowFrame = window.requestAnimationFrame(() => {
-        document.documentElement.style.setProperty('--mx', `${pointerX}px`);
-        document.documentElement.style.setProperty('--my', `${pointerY}px`);
-        glowFrame = 0;
-      });
-    }, { passive: true });
-
-    document.addEventListener('pointerover', (event) => {
-      if (event.target.closest('a, button, .dish-card, .memory-card')) {
-        document.body.classList.add('cursor-active');
-      }
-    });
-
-    document.addEventListener('pointerout', (event) => {
-      if (event.target.closest('a, button, .dish-card, .memory-card')) {
-        document.body.classList.remove('cursor-active');
-      }
-    });
-
-    $$('.magnetic').forEach((element) => {
-      element.addEventListener('pointermove', (event) => {
-        const rect = element.getBoundingClientRect();
-        const x = (event.clientX - rect.left - rect.width / 2) * 0.12;
-        const y = (event.clientY - rect.top - rect.height / 2) * 0.12;
-        element.style.transform = `translate(${x}px, ${y}px)`;
-      });
-      element.addEventListener('pointerleave', () => {
-        element.style.transform = '';
-      });
-    });
-
-    const hero = $('.hero');
-    const stage = $('#heroStage');
-    let heroFrame = 0;
-    let heroX = 0;
-    let heroY = 0;
-    hero.addEventListener('pointermove', (event) => {
-      const rect = hero.getBoundingClientRect();
-      heroX = (event.clientX - rect.left) / rect.width - 0.5;
-      heroY = (event.clientY - rect.top) / rect.height - 0.5;
-      if (heroFrame) return;
-      heroFrame = window.requestAnimationFrame(() => {
-        stage.style.setProperty('--tilt-x', `${heroX * 2.6}deg`);
-        stage.style.setProperty('--tilt-y', `${heroY * -2.6}deg`);
-        stage.style.setProperty('--shift-x', `${heroX * 6}px`);
-        stage.style.setProperty('--shift-y', `${heroY * 6}px`);
-        heroFrame = 0;
-      });
-    });
-    hero.addEventListener('pointerleave', () => {
-      if (heroFrame) window.cancelAnimationFrame(heroFrame);
-      heroFrame = 0;
-      stage.style.setProperty('--tilt-x', '0deg');
-      stage.style.setProperty('--tilt-y', '0deg');
-      stage.style.setProperty('--shift-x', '0px');
-      stage.style.setProperty('--shift-y', '0px');
-    });
-  }
-  function initPageMotion() {
-    const revealElements = $$('.reveal, [data-reveal]');
-    if (reducedMotion || !('IntersectionObserver' in window)) {
-      revealElements.forEach((element) => element.classList.add('is-visible'));
-    } else {
-      try {
-        document.documentElement.classList.add('motion-ready');
-        const observer = new IntersectionObserver((entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              observer.unobserve(entry.target);
-            }
-          });
-        }, { threshold: 0.1, rootMargin: '0px 0px -4% 0px' });
-        revealElements.forEach((element) => observer.observe(element));
-        window.setTimeout(() => revealElements.filter((element) => element.getBoundingClientRect().top < window.innerHeight * 1.15).forEach((element) => element.classList.add('is-visible')), 1600);
-      } catch {
-        document.documentElement.classList.remove('motion-ready');
-        revealElements.forEach((element) => element.classList.add('is-visible'));
-      }
-    }
-
-    const progress = $('#scrollProgress');
-    const header = $('#siteHeader');
-    const orderFab = $('#orderFab');
-    let ticking = false;
-
-    const updateScroll = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      progress.style.width = `${max > 0 ? (window.scrollY / max) * 100 : 0}%`;
-      header.classList.toggle('is-scrolled', window.scrollY > 24);
-      const menuRect = $('#menu')?.getBoundingClientRect();
-      const menuInView = Boolean(menuRect && menuRect.top < window.innerHeight * 0.78 && menuRect.bottom > window.innerHeight * 0.18);
-      const cartHasItems = getCartCount() > 0;
-      const showFab = menuInView && (window.innerWidth > 600 || cartHasItems);
-      orderFab.classList.toggle('is-visible', showFab);
-      ticking = false;
-    };
-
-    window.addEventListener('scroll', () => {
-      if (!ticking) {
-        ticking = true;
-        window.requestAnimationFrame(updateScroll);
-      }
-    }, { passive: true });
-    updateScroll();
   }
 
   function bindNavigation() {
@@ -310,52 +180,93 @@
     return Object.values(cart).reduce((sum, quantity) => sum + Number(quantity || 0), 0);
   }
 
-  function renderDishes() {
-    const filtered = activeCategory === '全部'
-      ? getAllDishes()
-      : getAllDishes().filter((dish) => dish.category === activeCategory);
+  const prepTime = value => String(value || '').replace(/\s*MIN$/i,' 分钟').replace(/\s*HR$/i,' 小时');
+  const shortPrep = dish => {
+    const match = prepTime(dish.time).match(/^\s*(\d+(\.\d+)?)\s*(分钟|分|小时)$/);
+    return Boolean(match && Number(match[1]) * (match[3] === '小时' ? 60 : 1) <= 20);
+  };
+  let menuCards = [];
+  let renderedCustom = null;
+  function filterDishes() {
+    const words = $('#menuSearch').value.trim().toLowerCase().split(/\s+/);
+    let count = 0;
+    for (const {card,dish,terms} of menuCards) {
+      const matches = activeCategory === '全部' || dish.category === activeCategory ||
+        (activeCategory === '快手菜' && shortPrep(dish)) ||
+        (activeCategory === '想吃' && window.OURS_FEATURES_API.dishState(dish.id).craving);
+      const visible = matches && words.every(word=>terms.includes(word));
+      if (visible) count++;
+      if (card.hidden === visible) card.hidden = !visible;
+    }
+    const empty = $('#menuEmpty');
+    empty.hidden = Boolean(count);
+    if (!count) {
+      const saved = activeCategory === '想吃' && !words[0];
+      empty.querySelector('strong').textContent = saved ? '想吃的菜会留在这儿' : '没有找到合适的菜';
+      empty.querySelector('span').textContent = saved ? '点一下菜名旁的爱心，下次更好找。' : '换个分类，试试搜食材或口味。';
+    }
+  }
 
-    $('#dishGrid').innerHTML = filtered.map((dish) => `
+  function renderDishes() {
+    if (menuCards.length && renderedCustom === customDishes) {
+      filterDishes();
+      return;
+    }
+    renderedCustom = customDishes;
+    const dishes = getAllDishes();
+    const icon = window.OURS_APP_SHELL.icon;
+    const grid = $('#dishGrid');
+    grid.innerHTML = dishes.map(dish => `
       <article class="dish-card ${dish.custom ? 'is-custom' : ''}" data-dish-id="${escapeHTML(dish.id)}">
         <button class="dish-open" type="button" data-action="recipe" aria-label="查看${escapeHTML(dish.name)}的菜谱">
           <span class="dish-visual">
-            <img src="${escapeHTML(dish.image)}" alt="${escapeHTML(dish.name)}" loading="lazy" />
-            <span class="dish-number">${escapeHTML(dish.number)}</span>
-            <span class="dish-badge">${escapeHTML(dish.badge)}</span>
+            <img src="${escapeHTML(dish.image)}" width="392" height="392" alt="" decoding="async" loading="lazy">
           </span>
           <span class="dish-copy">
-            <span class="dish-en">${escapeHTML(dish.en)}</span>
-            <span class="dish-title-row"><strong>${escapeHTML(dish.name)}</strong><i>${money(dish.price)}</i></span>
-            <span class="dish-desc">${escapeHTML(dish.desc)}</span>
-            <span class="dish-foot"><small>${escapeHTML(dish.time)} · ${escapeHTML(dish.flavor)}</small><b>查看菜谱 ↗</b></span>
+            <span class="dish-title-row"><strong>${escapeHTML(dish.name)}</strong></span>
+            <span class="dish-desc">${escapeHTML(dish.flavor)}</span>
+            <span class="dish-foot"><small>${icon('clock')}${escapeHTML(prepTime(dish.time))}</small></span>
           </span>
         </button>
-        <button class="dish-add" type="button" data-action="add" aria-label="把${escapeHTML(dish.name)}加入今晚的桌">＋</button>
-      </article>
-    `).join('');
-
-    $$('.dish-card', $('#dishGrid')).forEach((card) => {
-      card.addEventListener('pointermove', (event) => {
-        if (reducedMotion) return;
-        const rect = card.getBoundingClientRect();
-        const x = (event.clientX - rect.left) / rect.width - 0.5;
-        const y = (event.clientY - rect.top) / rect.height - 0.5;
-        card.style.setProperty('--card-rx', `${y * -5}deg`);
-        card.style.setProperty('--card-ry', `${x * 5}deg`);
-      });
-      card.addEventListener('pointerleave', () => {
-        card.style.setProperty('--card-rx', '0deg');
-        card.style.setProperty('--card-ry', '0deg');
-      });
+        <button class="dish-heart" type="button" data-action="crave" aria-label="想吃${escapeHTML(dish.name)}" aria-pressed="false">${icon('us')}</button>
+        <div class="dish-stepper">
+          <button class="dish-minus" data-action="minus" type="button" aria-label="减少一份${escapeHTML(dish.name)}" hidden>−</button>
+          <output hidden></output>
+          <button class="dish-add" type="button" data-action="add" aria-label="加一份${escapeHTML(dish.name)}">${icon('plus')}</button>
+        </div>
+      </article>`).join('');
+    menuCards = Array.from(grid.children,(card,i) => {
+      const dish = dishes[i];
+      const terms = [dish.name,dish.en,dish.category,dish.flavor,...dish.ingredients].join(' ').toLowerCase();
+      return {card,dish,terms};
     });
-    document.dispatchEvent(new CustomEvent("ours:dishes-rendered"));
+    filterDishes();
+    updateQuantities();
+    document.dispatchEvent(new CustomEvent('ours:dishes-rendered'));
   }
 
+  function updateQuantities() {
+    for (const {card,dish} of menuCards) {
+      const count = Number(cart[dish.id]) || 0;
+      if (card.dataset.quantity === String(count)) continue;
+      card.dataset.quantity = count;
+      const output = $('output', card);
+      output.textContent = String(count);
+      output.hidden = !count;
+      $('.dish-minus',card).hidden = !count;
+    }
+  }
+
+  const layerTimers = new WeakMap();
   function openLayer(layer, panel) {
+    clearTimeout(layerTimers.get(layer));
+    layerTimers.delete(layer);
     layerFocus.set(layer, document.activeElement);
     layer.hidden = false;
+    if (panel) panel.scrollTop = 0;
     document.body.classList.add('modal-open');
     window.requestAnimationFrame(() => {
+      if (layerTimers.has(layer)) return;
       layer.classList.add('is-open');
       panel?.classList.add('is-open');
       panel?.setAttribute('aria-hidden', 'false');
@@ -371,16 +282,18 @@
     panel?.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
     const target = layerFocus.get(layer);
-    window.setTimeout(() => {
+    layerTimers.set(layer, window.setTimeout(() => {
       layer.hidden = true;
-      target?.focus?.({ preventScroll: true });
-    }, reducedMotion ? 0 : 320);
+      layerTimers.delete(layer);
+      if (!document.body.classList.contains('modal-open')) target?.focus?.({ preventScroll: true });
+    }, reducedMotion ? 0 : 210));
   }
 
   function openDish(id) {
     const dish = getAllDishes().find((item) => item.id === id);
     if (!dish) return;
     activeDishId = id;
+    $('#dishDialog').scrollTop = 0;
     modalQuantity = 1;
     $('#dishModalImage').src = dish.image;
     $('#dishModalImage').alt = dish.name;
@@ -389,8 +302,8 @@
     $('#dishModalTitle').textContent = dish.name;
     $('#dishModalTitle').dataset.dishId = id;
     $('#dishModalDesc').textContent = dish.desc;
-    $('#dishModalTime').textContent = dish.time;
-    $('#dishModalServes').textContent = `SERVES ${dish.serves}`;
+    $('#dishModalTime').textContent = prepTime(dish.time);
+    $('#dishModalServes').textContent = dish.serves + ' 人份';
     $('#dishModalFlavor').textContent = dish.flavor;
     $('#dishModalIngredients').innerHTML = dish.ingredients.map((item) => `<li>${escapeHTML(item)}</li>`).join('');
     $('#dishModalSteps').innerHTML = dish.steps.map((item) => `<li>${escapeHTML(item)}</li>`).join('');
@@ -413,7 +326,7 @@
     renderCart();
     $('#orderFab').classList.add('is-visible', 'is-popping');
     window.setTimeout(() => $('#orderFab').classList.remove('is-popping'), 420);
-    showToast(`${dish.name} 已加入今晚的桌`);
+    if (document.body.dataset.appRoute !== 'life') showToast(dish.name + ' 已加入点菜单');
   }
   function setActiveCategory(category) {
     activeCategory = category;
@@ -546,6 +459,8 @@
       return;
     }
 
+    renderedCustom = null;
+    $('#menuSearch').value = '';
     setActiveCategory('全部');
     renderCart();
     closeDishEditor();
@@ -567,6 +482,8 @@
       return;
     }
     saveCart();
+    renderedCustom = null;
+    $('#menuSearch').value = '';
     setActiveCategory('全部');
     renderCart();
     closeDishEditor();
@@ -620,31 +537,47 @@
     });
   }
   function bindMenu() {
+    const search = $('#menuSearch');
+    search.addEventListener('input', filterDishes);
+    search.addEventListener('keydown',event => {
+      if (event.key === 'Enter') search.blur();
+    });
+    $('#resetMenu').addEventListener('click', () => {
+      search.value = '';
+      setActiveCategory('全部');
+      $('#menuFilters').scrollLeft = 0;
+    });
     $('#menuFilters').addEventListener('click', (event) => {
       const button = event.target.closest('button[data-category]');
       if (!button) return;
-      activeCategory = button.dataset.category;
-      $$('button', $('#menuFilters')).forEach((item) => {
-        const selected = item === button;
-        item.classList.toggle('is-active', selected);
-        item.setAttribute('aria-selected', String(selected));
-      });
-      renderDishes();
+      setActiveCategory(button.dataset.category);
+      const strip = $('#menuFilters');
+      const bounds = strip.getBoundingClientRect();
+      const tab = button.getBoundingClientRect();
+      if (tab.left < bounds.left || tab.right > bounds.right) {
+        strip.scrollBy({left:tab.left - bounds.left + (tab.width - bounds.width)/2, behavior:reducedMotion?'instant':'smooth'});
+      }
+      const top = $('.menu-toolbar').getBoundingClientRect().top;
+      const start = $('#menu').getBoundingClientRect().top;
+      if (start < top-4) $('#menu').scrollIntoView({block:'start',behavior:'instant'});
     });
 
     $('#dishGrid').addEventListener('click', (event) => {
-      const action = event.target.closest('[data-action]');
+      const control = event.target.closest('[data-action]');
       const card = event.target.closest('.dish-card');
-      if (!action || !card) return;
-      if (action.dataset.action === 'add') {
-        addToCart(card.dataset.dishId);
-      } else {
-        openDish(card.dataset.dishId);
+      if (!control || !card) return;
+      const id = card.dataset.dishId;
+      switch (control.dataset.action) {
+        case 'add': addToCart(id); break;
+        case 'minus': updateCartItem(id,'minus'); break;
+        case 'crave': window.OURS_FEATURES_API.toggleCraving(id); break;
+        default: openDish(id);
       }
     });
 
     const pickRandomDish = () => {
-      const allDishes = getAllDishes();
+      const found = menuCards.filter(row => !row.card.hidden);
+      const allDishes = found.length ? found.map(row => row.dish) : getAllDishes();
       const dish = allDishes[Math.floor(Math.random() * allDishes.length)];
       openDish(dish.id);
     };
@@ -666,6 +599,7 @@
       if (!activeDishId) return;
       addToCart(activeDishId, modalQuantity);
       closeDish();
+      if (document.body.dataset.appRoute==='today') window.OURS_APP_SHELL.navigate('life','menu');
     });
   }
   function renderCart() {
@@ -675,17 +609,23 @@
 
     const count = entries.reduce((sum, entry) => sum + entry.quantity, 0);
     const total = entries.reduce((sum, entry) => sum + entry.dish.price * entry.quantity, 0);
+    updateQuantities();
     $('#orderFabCount').textContent = String(count);
+    document.body.classList.toggle('has-order',count > 0);
     $('#orderFab').classList.toggle('has-items', count > 0);
     $('#orderEmpty').hidden = entries.length > 0;
-    $('#orderLines').innerHTML = entries.map(({ dish, quantity }) => `
+    const lines = $('#orderLines');
+    const focusId = document.activeElement?.closest('[data-cart-id]')?.dataset.cartId;
+    const action = document.activeElement?.dataset.cartAction;
+    lines.innerHTML = entries.map(({ dish, quantity }) => `
       <div class="order-line" data-cart-id="${escapeHTML(dish.id)}">
         <img src="${escapeHTML(dish.image)}" alt="" />
-        <div class="order-line-copy"><strong>${escapeHTML(dish.name)}</strong><small>${money(dish.price)} · ${escapeHTML(dish.category)}</small></div>
+        <div class="order-line-copy"><strong>${escapeHTML(dish.name)}</strong><small>${escapeHTML(dish.category)}</small></div>
         <div class="line-quantity"><button type="button" data-cart-action="minus" aria-label="减少一份">−</button><span>${quantity}</span><button type="button" data-cart-action="plus" aria-label="增加一份">＋</button></div>
         <button class="line-remove" type="button" data-cart-action="remove" aria-label="移除${escapeHTML(dish.name)}">×</button>
       </div>
     `).join('');
+    if (focusId && action) lines.querySelector('[data-cart-id="' + CSS.escape(focusId) + '"] [data-cart-action="' + CSS.escape(action) + '"]')?.focus({preventScroll:true});
     $('#orderTotal').textContent = money(total);
     $('#orderSummary').hidden = entries.length === 0;
     return { entries, count, total };
@@ -695,16 +635,33 @@
     $('#orderBody').hidden = false;
     $('#orderSummary').hidden = Object.keys(cart).length === 0;
     $('#orderSuccess').hidden = true;
+    $('#orderTitle').textContent='这顿吃什么';
   }
 
   function openOrder() {
+    const auth=window.OURS_CLOUD?.getAuth();
+    $('#cookChoice').hidden=!auth?.paired;
+    for(const o of $('#mealCook').options){
+      o.textContent=window.OURS_NAMES.name(o.value)+(o.value===auth?.couple?.role?'（我）':'（对方）');
+    }
+    $('#submitOrder').textContent=auth?.paired && auth.syncEnabled?'确认并同步':'保存菜单';
+    $('#orderFab').setAttribute('aria-expanded', 'true');
+    $('#orderDrawer').classList.remove('is-success');
     resetOrderView();
     renderCart();
     openLayer($('#orderLayer'), $('#orderDrawer'));
   }
 
   function closeOrder() {
+    $('#orderFab').setAttribute('aria-expanded', 'false');
+    const saved = !$('#orderSuccess').hidden && document.body.dataset.appRoute==='life';
+    if (saved) {
+      const heading=$('#appViewTitle-life');
+      heading.tabIndex=-1;
+      layerFocus.set($('#orderLayer'),heading);
+    }
     closeLayer($('#orderLayer'), $('#orderDrawer'));
+    if (saved) window.scrollTo({top:0,behavior:'instant'});
   }
 
   function updateCartItem(id, action) {
@@ -717,35 +674,59 @@
   }
   function buildOrderText(items, note, total, number) {
     const lines = items.map(({ dish, quantity }) => `${dish.name} × ${quantity}`).join('\n');
-    return `OURS · 今晚的桌\n订单 ${number}\n\n${lines}\n\n${note ? `备注：${note}\n` : ''}合计：${money(total)}\n\n今晚，等你入席。`;
+    return `OURS · 点菜单\n订单 ${number}\n\n${lines}\n\n${note ? `备注：${note}\n` : ''}一起吃饭吧。`;
   }
 
   function submitOrder() {
     const { entries, total } = renderCart();
     if (!entries.length) return;
+    const previous = window.OURS_STORE.getJSON(LAST_ORDER_KEY, null);
+    if (previous?.stage && previous.stage !== 'ready' && !confirm('上次点单还没完成，确认用这份新菜单替换吗？')) return;
     const note = $('#orderNote').value.trim();
+    const mealTime = $('#mealTime').value;
     const number = `NO. ${String(Date.now()).slice(-4)}`;
     const order = {
-      number, note, total, items: entries.map(({ dish, quantity }) => ({ id: dish.id, name: dish.name, quantity, price: dish.price })),
+      number, note, mealTime, cook:$('#cookChoice').hidden?'owner':$('#mealCook').value, requestedBy:window.OURS_CLOUD?.getAuth()?.couple?.role || 'local', stage:'sent', total, items: entries.map(({ dish, quantity }) => ({ id: dish.id, name: dish.name, quantity, price: dish.price })),
       createdAt: new Date().toISOString(),
     };
     try { localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order)); }
     catch { showToast('点菜单没有保存，请检查设备存储空间。'); return; }
+    cart = {};
+    saveCart();
+    renderCart();
+    $('#mealTime').value = '';
+    $('#mealCook').value='owner';
+    $('#orderNote').value = '';
     document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'order' } }));
     $('#orderNumber').textContent = number;
-    $('#orderSuccessCopy').textContent = buildOrderText(entries, note, total, number);
+    $('#orderSuccessCopy').textContent = buildOrderText(entries, note, total, number + (mealTime ? '\n用餐时间 ' + mealTime : ''));
     $('#orderBody').hidden = true;
     $('#orderSummary').hidden = true;
     $('#orderSuccess').hidden = false;
+    $('#orderTitle').textContent='这顿饭的菜单';
+    $('#orderDrawer').scrollTop = 0;
+    $('#viewSavedMeal').focus({preventScroll:true});
     $('#orderDrawer').classList.add('is-success');
     burstConfetti(window.innerWidth - 90, window.innerHeight - 100);
+  }
+
+  function repeatOrder(order) {
+    const available = new Set(getAllDishes().map(dish=>dish.id));
+    const items = order.items.filter(item => available.has(item.id));
+    if (!items.length) return showToast('这些菜已不在菜单里了。');
+    if (getCartCount() && !confirm('把上次的菜也加到当前点菜单里？')) return;
+    for (const item of items) cart[item.id] = (Number(cart[item.id]) || 0) + (Number(item.quantity) || 1);
+    saveCart();
+    if (!$('#orderNote').value) $('#orderNote').value = order.note || '';
+    openOrder();
+    if (items.length < order.items.length) showToast('只加入了目前菜单里还有的菜。');
   }
 
   async function copyOrder() {
     const text = $('#orderSuccessCopy').textContent;
     try {
       await navigator.clipboard.writeText(text);
-      showToast('点菜单已复制，可以发给厨房了。');
+      showToast('点菜单已复制，可以分享了。');
     } catch {
       const area = document.createElement('textarea');
       area.value = text;
@@ -758,6 +739,9 @@
   }
 
   function bindOrder() {
+    document.addEventListener('ours:route-changed',()=>{
+      if(!$('#orderLayer').hidden) closeOrder();
+    });
     $('#orderFab').addEventListener('click', openOrder);
     $('#closeOrder').addEventListener('click', closeOrder);
     $('#orderBackdrop').addEventListener('click', closeOrder);
@@ -772,10 +756,9 @@
       updateCartItem(line.dataset.cartId, button.dataset.cartAction);
     });
     $('#submitOrder').addEventListener('click', submitOrder);
+    $('#viewSavedMeal').addEventListener('click',closeOrder);
     $('#copyOrder').addEventListener('click', copyOrder);
     $('#newOrder').addEventListener('click', () => {
-      cart = {};
-      saveCart();
       $('#orderDrawer').classList.remove('is-success');
       $('#orderNote').value = '';
       resetOrderView();
@@ -803,30 +786,6 @@
     window.setTimeout(() => layer.remove(), 1800);
   }
 
-  const WISH_KEY = 'ours-supper-wishes-v2';
-  let wishes = [];
-
-  function loadWishes() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(WISH_KEY));
-      if (Array.isArray(saved)) return saved.filter((wish) => wish && wish.id && wish.title);
-    } catch {}
-    return config.wishes.map((wish) => ({ ...wish, done: false }));
-  }
-
-  function renderWishes() {
-    const complete = wishes.filter((wish) => wish.done).length;
-    $('#wishProgress').textContent = `${String(complete).padStart(2, '0')} / ${String(wishes.length).padStart(2, '0')}`;
-    $('#wishBar').style.width = `${wishes.length ? (complete / wishes.length) * 100 : 0}%`;
-    $('#wishList').innerHTML = wishes.map((wish) => `
-      <div class="wish-item ${wish.done ? 'is-done' : ''}" data-wish-id="${escapeHTML(wish.id)}">
-        <button type="button" aria-label="${wish.done ? '标记为未完成' : '标记为已完成'}"><span>✓</span></button>
-        <p>${escapeHTML(wish.title)}</p>
-        <small>${wish.done ? 'DONE' : 'TO DO'}</small>
-      </div>
-    `).join('');
-  }
-
   const HEART_KEY = 'ours-supper-heart-v2';
 
   function bindHeart() {
@@ -845,68 +804,10 @@
       burstConfetti(event.clientX, event.clientY);
     });
   }
-  const fromBase64 = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
-
-  async function decryptVault(passphrase) {
-    if (!window.crypto?.subtle) throw new Error('Web Crypto unavailable');
-    const encoder = new TextEncoder();
-    const keyMaterial = await crypto.subtle.importKey('raw', encoder.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
-    const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt: fromBase64(config.vault.salt), iterations: config.vault.iterations, hash: 'SHA-256' },
-      keyMaterial,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['decrypt'],
-    );
-    const plaintext = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: fromBase64(config.vault.iv) },
-      key,
-      fromBase64(config.vault.ciphertext),
-    );
-    return new TextDecoder().decode(plaintext);
-  }
-
-  function bindVault() {
-    const form = $('#vaultForm');
-    const passphrase = $('#passphrase');
-    const error = $('#vaultError');
-    const letter = $('#vaultLetter');
-    const submit = form.querySelector('button');
-
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!passphrase.value.trim()) return;
-      error.textContent = '';
-      submit.disabled = true;
-      submit.innerHTML = '正在开封…';
-      try {
-        $('#vaultContent').textContent = await decryptVault(passphrase.value.trim());
-        form.hidden = true;
-        letter.hidden = false;
-        window.requestAnimationFrame(() => letter.classList.add('is-open'));
-        showToast('信纸打开了。');
-      } catch {
-        error.textContent = '暗号不对，再想想我们之间的那串数字。';
-        passphrase.select();
-      } finally {
-        submit.disabled = false;
-        submit.innerHTML = '开封 <span>↗</span>';
-      }
-    });
-
-    $('#closeLetter').addEventListener('click', () => {
-      letter.classList.remove('is-open');
-      letter.hidden = true;
-      form.hidden = false;
-      passphrase.value = '';
-    });
-  }
-  let deferredInstallPrompt = null;
-
   function openInstallSheet() {
     const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
     $('#installCopy').textContent = isIOS
-      ? '在 Safari 底部点“分享”，再选择“添加到主屏幕”。以后从桌面就能直接回到我们的餐厅。'
+      ? '在 Safari 底部点“分享”，再选择“添加到主屏幕”。以后从桌面就能直接回到我们的小家。'
       : '在浏览器菜单中选择“安装应用”或“添加到主屏幕”。安装后支持离线打开。';
     openLayer($('#installLayer'), $('.install-sheet'));
   }
@@ -972,16 +873,15 @@
     document.title = `OURS — ${config.myName || 'HKY'} × ${config.herName || 'HYJ'}`;
     updateDates();
     updateClock();
-    wishes = loadWishes();
     const renderRouteData = (route) => {
-      if (route === 'plans') renderWishes();
       if (route === 'life') { renderDishes(); renderCart(); }
     };
     renderRouteData(window.OURS_APP_SHELL?.currentRoute?.() || 'today');
     document.addEventListener('ours:route-changed', (event) => renderRouteData(event.detail?.route));
     document.addEventListener('ours:data-changed', event => {
       if (event.detail?.source !== 'cloud') return;
-      customDishes = loadCustomDishes();
+      const saved = loadCustomDishes();
+      if (saved.length || customDishes.length) customDishes = saved;
       cart = loadCart();
       if (window.OURS_APP_SHELL?.currentRoute() === 'life') renderRouteData('life');
     });
@@ -990,17 +890,16 @@
     bindDishEditor();
     bindOrder();
     bindHeart();
-    bindVault();
     bindInstall();
     bindKeyboard();
-    initPageMotion();
-    initPointerEffects();
+    // The route shell already reveals the active view. No global per-frame pointer work.
+    document.querySelectorAll('.reveal,[data-reveal]').forEach(el=>el.classList.add('is-visible'));
     registerServiceWorker();
     $('#soundToggle').addEventListener('click', toggleSound);
     window.setInterval(updateDates, 60000);
     window.setInterval(updateClock, 30000);
     window.OURS_APP = {
-      getAllDishes,
+      getAllDishes, prepTime, repeatOrder, filterDishes,
       getCart: () => ({ ...cart }),
       showToast,
       renderDishes,

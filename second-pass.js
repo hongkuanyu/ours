@@ -354,8 +354,8 @@
           <label class="field">给自己打个分<select id="resultCookRating"><option value="5">5 · 很好吃</option><option value="4">4 · 不错</option><option value="3">3 · 还可以</option><option value="2">2 · 再练练</option><option value="1">1 · 下次一定</option></select></label>
         </div>
         <label class="field">这次的火候和心得<textarea id="resultCookNotes" rows="3" maxlength="240" placeholder="比如：这次汤汁收得刚好。"></textarea></label>
-        <label class="field">她的真实反馈<textarea id="resultCookFeedback" rows="3" maxlength="160" placeholder="如果她说了什么，可以记在这里。"></textarea></label>
-        <label class="result-photo-field">成品照片（可选）<input id="resultCookPhoto" type="file" accept="image/*" /><img id="resultCookPhotoPreview" src="assets/dish-custom.svg" alt="成品照片预览" /><small>照片会压缩后只保存在当前设备，不会自动上传。</small></label>
+        <label class="field">这次的真实反馈<textarea id="resultCookFeedback" rows="3" maxlength="160" placeholder="如果她说了什么，可以记在这里。"></textarea></label>
+        <label class="result-photo-field">成品照片（可选）<input id="resultCookPhoto" type="file" accept="image/*" /><img id="resultCookPhotoPreview" src="assets/dish-custom.svg" alt="成品照片预览" /><small>照片将被压缩。${window.OURS_NAMES.visibility()}。</small></label>
         <p class="profile-note">不强迫填写全部内容。照片和反馈都可以留空。</p>
         <button class="primary-button result-submit" id="saveCookingResult" type="submit">保存这次做菜 <span>↗</span></button>
       </form>`;
@@ -474,7 +474,7 @@
     const { dish, log } = lastResult;
     const textParts = [
       log.notes ? `这次的心得：${log.notes}` : '',
-      log.feedback ? `她的话：${log.feedback}` : '',
+      log.feedback ? `用餐反馈：${log.feedback}` : '',
     ].filter(Boolean);
     const prefill = {
       title: `${dish.name}，今天做给你吃`,
@@ -533,7 +533,7 @@
   async function shareCookingResult() {
     if (!lastResult) return;
     const { dish, log } = lastResult;
-    const text = `OURS · 今天为你下厨\n\n${dish.name}\n${log.date} · ${log.rating} 分\n${log.notes ? `\n${log.notes}` : ''}${log.feedback ? `\n她的话：${log.feedback}` : ''}\n\n认真做完一顿饭，也想把这一天留下来。`;
+    const text = `OURS · 今天为你下厨\n\n${dish.name}\n${log.date} · ${log.rating} 分\n${log.notes ? `\n${log.notes}` : ''}${log.feedback ? `\n用餐反馈：${log.feedback}` : ''}\n\n认真做完一顿饭，也想把这一天留下来。`;
     await shareText('OURS · 今天为你下厨', text);
   }
   function readProfile() {
@@ -582,12 +582,12 @@
         </div>
         <div class="profile-fields">
           <div class="form-grid">
-            <label class="field">我的昵称<input id="profileMyName" maxlength="20" value="${escapeHTML(profile.myName || window.OURS_CONFIG?.myName || '')}" placeholder="${escapeHTML(window.OURS_CONFIG?.myName || '我的昵称')}" /></label>
-            <label class="field">她的昵称<input id="profileHerName" maxlength="20" value="${escapeHTML(profile.herName || window.OURS_CONFIG?.herName || '')}" placeholder="${escapeHTML(window.OURS_CONFIG?.herName || '她的昵称')}" required /></label>
+            <label class="field">${window.OURS_NAMES.role()==="member"?"对方":"我"}的昵称<input id="profileMyName" maxlength="20" value="${escapeHTML(profile.myName || window.OURS_CONFIG?.myName || '')}" placeholder="${escapeHTML(window.OURS_CONFIG?.myName || '我的昵称')}" /></label>
+            <label class="field">${window.OURS_NAMES.role()==="member"?"我":"对方"}的昵称<input id="profileHerName" maxlength="20" value="${escapeHTML(profile.herName || window.OURS_CONFIG?.herName || '')}" placeholder="${escapeHTML(window.OURS_CONFIG?.herName || '昵称')}" required /></label>
           </div>
           <label class="field">我们在一起的日期<input id="profileStart" type="date" value="${escapeHTML(profile.relationshipStart || window.OURS_CONFIG?.relationshipStart || '')}" required /></label>
           <div class="form-grid">
-            <label class="field">她的生日月份<input id="profileBirthdayMonth" type="number" min="1" max="12" value="${escapeHTML(profile.birthdayMonth || window.OURS_CONFIG?.birthday?.month || '')}" required /></label>
+            <label class="field">${window.OURS_NAMES.role()==="member"?"我":"对方"}的生日月份<input id="profileBirthdayMonth" type="number" min="1" max="12" value="${escapeHTML(profile.birthdayMonth || window.OURS_CONFIG?.birthday?.month || '')}" required /></label>
             <label class="field">生日日期<input id="profileBirthdayDay" type="number" min="1" max="31" value="${escapeHTML(profile.birthdayDay || window.OURS_CONFIG?.birthday?.day || '')}" required /></label>
             <label class="field">出生年份（可选）<input id="profileBirthdayYear" type="number" min="1900" max="2200" value="${escapeHTML(profile.birthdayYear || window.OURS_CONFIG?.birthday?.year || '')}" placeholder="例如：2007" /></label>
           </div>
@@ -596,7 +596,7 @@
             <label class="field">下次见面<input id="profileNextMeeting" type="date" value="${escapeHTML(profile.nextMeeting || '')}" /></label>
           </div>
           <label class="field">封面照片说明<input id="profileHeroCaption" maxlength="40" value="${escapeHTML(profile.heroCaption || '')}" placeholder="例如：某个很普通的晚上" /></label>
-          <p class="profile-note">这里不需要账号。资料、照片和记录只保存在当前设备；换设备时请使用备份导出与导入。</p>
+          <p class="profile-note">${window.OURS_NAMES.visibility()}。完整备份还包含本机礼物和草稿，请妥善保管。</p>
           <button class="primary-button profile-save" type="submit">保存我们的小档案 <span>↗</span></button>
         </div>
       </form>
@@ -664,8 +664,8 @@
     const birthdayMonth = Number($('#profileBirthdayMonth').value);
     const birthdayDay = Number($('#profileBirthdayDay').value);
     const birthdayYear = Number($('#profileBirthdayYear')?.value) || null;
-    if (!herName || !relationshipStart) {
-      toast('她的昵称和在一起日期都要填写。');
+    if (!herName || !$('#profileMyName').value.trim() || !relationshipStart) {
+      toast('请填写两个昵称和在一起的日期。');
       return;
     }
     const birthdayCheck = new Date(2000, birthdayMonth - 1, birthdayDay);
@@ -740,7 +740,7 @@
     context.fillText('OURS · A LITTLE WORLD FOR TWO', 105, 145);
     context.fillStyle = '#f3ece4';
     context.font = '96px Georgia, serif';
-    context.fillText('今晚的桌', 105, 290);
+    context.fillText('点菜单', 105, 290);
     context.font = '30px "Microsoft YaHei", sans-serif';
     context.fillStyle = 'rgba(243, 236, 228, .75)';
     const wrapped = text.split('\n').flatMap((line) => {
@@ -768,19 +768,20 @@
     try {
       const file = await buildOrderCardFile(text);
       if (file && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ title: 'OURS · 今晚的桌', text: '今晚，等你入席。', files: [file] });
+        await navigator.share({ title: 'OURS · 点菜单', text: '这顿一起吃。', files: [file] });
         return;
       }
     } catch (error) {
       if (error.name === 'AbortError') return;
     }
-    await shareText('OURS · 今晚的桌', text);
+    await shareText('OURS · 点菜单', text);
   }
 
   function focusWish(id) {
+    window.OURS_APP_SHELL?.navigate('plans','wishes',{focus:false});
     const item = $(`[data-wish-id="${CSS.escape(id)}"]`);
     if (!item) return;
-    $('#wishes')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+    requestAnimationFrame(()=>requestAnimationFrame(()=>item.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block:'center' })));
     item.classList.add('is-focused');
     window.setTimeout(() => {
       item.classList.remove('is-focused');

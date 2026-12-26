@@ -3,7 +3,7 @@
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const sectionTitles = {
     home: '今天', recent: '近期', schedule: '约会', menu: '点菜', memories: '点滴', wishes: '愿望',
-    relationshipLog: '关系日志', daily: '每日心里话', vault: '我们',
+    relationshipLog: '关系日志', daily: '每日心里话', us: '我们',
   };
   const shellSelectors = ['main', '.site-footer', '.mobile-dock', '.order-fab'];
   let menuTrigger = null;
@@ -76,7 +76,12 @@
       const active = Boolean(visibleDialog());
       setShellInert(active || document.body.classList.contains('menu-open'));
     };
-    new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['hidden', 'class'], subtree: true });
+    // Observe overlays only. Photos, route changes and pressed states also change class.
+    const panels = new MutationObserver(sync);
+    $$('.modal-layer, .drawer-layer, .install-layer, [role="dialog"]').forEach(layer => {
+      panels.observe(layer, { attributes: true, attributeFilter: ['hidden', 'class'] });
+    });
+    panels.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     sync();
   }
 
@@ -118,6 +123,7 @@
   }
   function markImage(img) {
     if (!(img instanceof HTMLImageElement) || img.hasAttribute('data-time-photo') || img.dataset.mediaBound === 'true') return;
+    if (!img.getAttribute('src') || img.closest('.shore,.meal-picture,.dish-visual')) return;
     img.dataset.mediaBound = 'true';
     img.decoding = 'async';
     if (!img.closest('.hero') && !img.hasAttribute('loading')) img.loading = 'lazy';
@@ -187,7 +193,6 @@
           const quantity = cartId ? $(`[data-cart-id="${CSS.escape(cartId)}"] .line-quantity span`) : null;
           if (!quantity) return;
           quantity.classList.remove('is-bumped');
-          void quantity.offsetWidth;
           quantity.classList.add('is-bumped');
         }, 30);
       }
@@ -208,7 +213,6 @@
     if (image) {
       new MutationObserver(() => {
         image.classList.remove('is-refreshing');
-        void image.offsetWidth;
         image.classList.add('is-refreshing');
       }).observe(image, { attributes: true, attributeFilter: ['src'] });
     }
@@ -220,14 +224,18 @@
     bindMicroInteractions();
     updateSectionContext();
     enhanceMedia();
-    window.addEventListener('scroll', scheduleSectionContext, { passive: true });
+    if (!document.body.classList.contains('app-shell-ready')) window.addEventListener('scroll', scheduleSectionContext, { passive: true });
     window.addEventListener('resize', scheduleSectionContext, { passive: true });
     window.addEventListener('hashchange', scheduleSectionContext);
     document.addEventListener('ours:ready', scheduleMediaEnhance);
-    document.addEventListener('ours:data-changed', scheduleMediaEnhance);
-    document.addEventListener('ours:dishes-rendered', scheduleMediaEnhance);
     document.addEventListener('ours:dish-opened', scheduleMediaEnhance);
-    new MutationObserver(scheduleMediaEnhance).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1) enhanceMedia(node);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
     window.addEventListener('load', () => {
       scheduleMediaEnhance();
       scheduleSectionContext();

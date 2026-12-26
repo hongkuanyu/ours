@@ -210,7 +210,7 @@
           <div><button type="button" id="notificationMarkAll">全部已读</button><button type="button" id="notificationOpenSettings">通知设置</button></div>
         </div>
         <div class="notification-body" id="notificationBody"></div>
-        <footer class="notification-foot">生日和日程提醒仍在「提醒中心」；这里是双人空间的实时动态。</footer>
+        <footer class="notification-foot"><button type="button" id="allReminders">查看生日、约会与待办提醒　›</button></footer>
       </section>`;
     document.body.appendChild(layer);
 
@@ -731,6 +731,7 @@
     $('#appNotificationsButton')?.addEventListener('click', openPanel);
     $('#notificationBackdrop')?.addEventListener('click', closePanel);
     $('#notificationClose')?.addEventListener('click', closePanel);
+    $('#allReminders').onclick=()=>{ closePanel(); setTimeout(()=>$('#openReminders').click(),300); };
     $('#notificationMarkAll')?.addEventListener('click', () => markAllRead().catch((error) => toast(error.message)));
     $('#notificationOpenSettings')?.addEventListener('click', openSettings);
     $('#notificationSettingsBackdrop')?.addEventListener('click', closeSettings);

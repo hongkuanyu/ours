@@ -30,6 +30,8 @@
   <script src="profile.js" defer></script>
   <script src="app.js" defer></script>
   <link rel="stylesheet" href="time.css" />
+  <link rel="stylesheet" href="ours.css" />
+  <link rel="stylesheet" href="home.css" />
   <script src="relationship-log.js" defer></script>
   <script src="time.js" defer></script>
   <script src="features.js" defer></script>
@@ -43,6 +45,7 @@
   <script src="pairing.js" defer></script>
   <script src="cloud-sync.js" defer></script>
   <script src="notification-center.js" defer></script>
+  <script src="home.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#/today">跳到主要内容</a>
@@ -62,7 +65,7 @@
       <a href="#memories">时光</a>
       <a href="#menu">点菜</a>
       <a href="#wishes">愿望</a>
-      <a href="#vault">我们</a>
+      <a href="#/us">我们</a>
     </nav>
     <div class="header-actions">
       <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="false">SOUND <i></i></button>
@@ -79,7 +82,7 @@
       <a href="#memories"><span>03</span>时光</a>
       <a href="#menu"><span>04</span>点菜</a>
       <a href="#wishes"><span>05</span>共同愿望</a>
-      <a href="#vault"><span>06</span>我们</a>
+      <a href="#/us"><span>06</span>我们</a>
     </nav>
     <button class="mobile-settings" id="openSearchMobile" type="button">搜索全部回忆、菜谱与计划 ⌕</button>
     <button class="mobile-settings" id="openProfileMobile" type="button">设置我们的小档案 ↗</button>
@@ -107,7 +110,7 @@
             <span>距她生日 <strong id="mobileBirthdayDays">—</strong> 天</span>
           </div>
           <article class="daily-note" data-reveal>
-            <span>今日小情书</span>
+            <span>今日心里话</span>
             <p id="dailyNoteText">今天也想和你一起吃很多很多顿饭。</p>
             <small id="dailyNoteDate">TODAY</small>
           </article>
@@ -144,7 +147,7 @@
           <small id="anniversaryCaption">还在计算</small>
         </div>
         <div class="anniversary-item">
-          <span>距离她的生日</span>
+          <span>距离生日</span>
           <strong id="birthdayDays">—</strong>
           <small id="birthdayDateLabel">生日倒计时</small>
         </div>
@@ -188,8 +191,8 @@
       <div class="schedule-heading reveal">
         <div><p class="kicker">把下一次见面，认真写下来</p><h2 class="display-title">计划见面的日子，<br /><em>也计划好好生活。</em></h2></div>
         <div class="schedule-heading-actions">
-          <button class="primary-button" id="addEvent" type="button">安排一次约会 <span>↗</span></button>
-          <button class="text-button" id="openReminders" type="button">提醒中心 <span>◷</span></button>
+          <button class="primary-button" id="addEvent" type="button">＋ 约会</button>
+          <button class="text-button" id="openReminders" type="button">提醒</button>
         </div>
       </div>
       <div class="schedule-toolbar reveal">
@@ -204,7 +207,7 @@
           <button id="scheduleNextMonth" type="button" aria-label="下个月">→</button>
         </div>
         <label class="schedule-filter">状态<select id="scheduleStatusFilter"><option value="all">全部</option><option value="planned">待计划</option><option value="confirmed">已确认</option><option value="completed">已完成</option><option value="cancelled">已取消</option></select></label>
-        <button class="schedule-export" id="exportCalendarIcs" type="button">导出日历 .ics</button>
+        <button class="schedule-export" id="exportCalendarIcs" type="button">导出日历</button>
       </div>
       <div class="calendar-shell reveal" id="scheduleCalendar"></div>
       <div class="schedule-list" id="scheduleList" hidden></div>
@@ -217,10 +220,17 @@
           <p class="kicker reveal">今晚想吃什么？</p>
           <h2 class="display-title reveal">把喜欢，<br /><em>一道道端上来。</em></h2>
         </div>
-        <p class="section-aside reveal">每一道菜都写了菜谱，也都能加入今晚的桌。这里是我们的私人餐厅，不翻台，不打烊。</p>
-      </div>      <div class="menu-toolbar reveal">
+        <p class="section-aside reveal">每一道菜都写了菜谱，也都能加入这顿吃什么。这里是我们的小家，不翻台，不打烊。</p>
+      </div>
+      <div class="menu-toolbar">
+        <label class="menu-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5.5 5.5"/></svg>
+          <input type="search" id="menuSearch" aria-label="搜索菜名、口味或食材" placeholder="搜菜名或食材" autocomplete="off" enterkeyhint="search" />
+        </label>
         <div class="menu-filters" id="menuFilters" role="tablist" aria-label="菜品分类">
           <button class="is-active" data-category="全部" role="tab" aria-selected="true">全部</button>
+          <button data-category="想吃" role="tab" aria-selected="false">想吃</button>
+          <button data-category="快手菜" role="tab" aria-selected="false">20 分钟内</button>
           <button data-category="前菜" role="tab" aria-selected="false">前菜</button>
           <button data-category="主菜" role="tab" aria-selected="false">主菜</button>
           <button data-category="主食" role="tab" aria-selected="false">主食</button>
@@ -230,18 +240,19 @@
         </div>
         <div class="menu-tools">
           <button class="add-dish-button" id="addCustomDish" type="button"><span>＋</span> 自定义菜品</button>
-          <button class="chef-pick" id="chefPick" type="button"><span>✦</span> 主厨盲选</button>
-          <button class="chef-pick" id="herPick" type="button"><span>♡</span> 她来点菜</button>
+          <button class="chef-pick" id="chefPick" type="button"><span>✦</span> 帮我选</button>
+          <button class="chef-pick" id="herPick" type="button"><span>♡</span> 选菜</button>
         </div>
       </div>
+      <div id="menuEmpty" hidden><strong>没找到这道菜</strong><span></span><button type="button" id="resetMenu">看全部菜品</button></div>
       <div class="dish-grid" id="dishGrid"></div>
       <section class="weekly-menu-card reveal" id="weeklyMenuCard">
         <div class="weekly-menu-head">
           <div><p class="kicker">PLAN THE WEEK</p><h3>本周菜单</h3><small id="weeklyMenuRange">周一至周日 · 午餐与晚餐</small></div>
           <div class="weekly-menu-actions">
             <button id="weeklyPrevWeek" type="button" aria-label="上一周">←</button>
-            <button id="generateWeeklyShopping" type="button">生成本周采购清单</button>
-            <button id="openTodayCooking" type="button">开始今天的菜</button>
+            <button id="generateWeeklyShopping" type="button">生成买菜单</button>
+            <button id="openTodayCooking" type="button">开始做饭</button>
             <button id="weeklyNextWeek" type="button" aria-label="下一周">→</button>
           </div>
         </div>
@@ -250,14 +261,14 @@
       <div class="chef-note reveal">
         <span class="chef-sign">O.</span>
         <p>“菜单不是规定。你突然想吃的，才是今晚真正的 special。”</p>
-        <small>— 你的私人主厨</small>
+        <small>— 我们</small>
       </div>
 
       <div class="kitchen-section reveal" id="cooking">
         <div class="kitchen-heading">
-          <div><p class="kicker">为了你，慢慢成为更好的厨师</p><h2>我的厨艺成长记录</h2></div>
+          <div><p class="kicker">厨房</p><h2>做饭记录</h2></div>
           <div class="kitchen-actions">
-            <button id="buildShoppingList" type="button">从今晚的桌生成清单</button>
+            <button id="buildShoppingList" type="button">从点菜单生成清单</button>
             <button id="openShopping" type="button">买菜清单 <span id="shoppingCount">0</span></button>
           </div>
         </div>
@@ -297,14 +308,15 @@
           </div>
           <p class="birthday-caption reveal" id="ritualBirthdayDateLabel">生日倒计时</p>
         </div>        <div class="wish-card reveal">
-          <div class="wish-topline"><span>OUR LIST</span><strong id="wishProgress">0 / 0</strong></div>
+          <div class="wish-topline"><div>共同愿望 <strong id="wishProgress">0 / 0</strong></div><button type="button" id="writeWish" aria-expanded="false" aria-controls="wishForm">＋ 添加愿望</button></div>
           <div class="wish-progress-track"><i id="wishBar"></i></div>
-          <div class="wish-list" id="wishList"></div>
-          <form class="wish-form" id="wishForm">
-            <label for="wishInput">再加一件想一起做的事</label>
-            <div><input id="wishInput" maxlength="80" placeholder="比如：去海边吃一次早餐" required /><button type="submit" aria-label="添加愿望">＋</button></div>
-            <div class="wish-form-meta"><input id="wishDate" type="date" aria-label="计划日期" /><input id="wishNote" maxlength="60" placeholder="备注，可选" aria-label="愿望备注" /></div>
+          <form class="wish-form" id="wishForm" hidden>
+            <label for="wishInput">想一起做什么？</label>
+            <input id="wishInput" maxlength="80" placeholder="比如去海边吃一次早餐" required />
+            <div class="wish-form-meta"><label>计划日期（选填）<input id="wishDate" type="date" /></label><label>备注（选填）<input id="wishNote" maxlength="60" placeholder="想去的地方" /></label></div>
+            <button type="submit">保存愿望</button>
           </form>
+          <div class="wish-list" id="wishList"></div>
         </div>
       </div>
     </section>
@@ -314,41 +326,18 @@
       <div class="life-grid">
         <div class="life-copy">
           <p class="kicker reveal">每日一句心里话</p>
-          <h2 class="display-title reveal">今天想对你说的，<br /><em>不想只留在脑子里。</em></h2>
-          <p class="section-aside reveal">写下今天的心情，按日期保存。开启同步后，对方也能读到。</p>
+          <h2 class="display-title reveal">心里话</h2>
+          <p class="section-aside reveal">草稿仅存本机。保存后，开启同步的双方都能读到。</p>
           <form class="daily-note-form reveal" id="dailyNoteForm">
-            <label for="dailyNoteInput">写给今天的你</label>
-            <textarea id="dailyNoteInput" rows="5" maxlength="240" placeholder="今天也很喜欢你，因为……" required></textarea>
+            <div class="note-label"><label for="dailyNoteInput">给对方留言</label><button type="button" id="cancelNoteEdit" hidden>取消编辑</button></div>
+            <button type="button" hidden id="replyContext"></button><textarea id="dailyNoteInput" rows="5" maxlength="240" placeholder="今天也很喜欢你，因为……" required></textarea>
             <p class="daily-draft-status" id="dailyDraftStatus" role="status"></p>
-            <div><input id="dailyNoteEntryDate" type="date" aria-label="记录日期" /><button class="primary-button" type="submit">收进日记 <span>↗</span></button></div>
+            <div><input id="dailyNoteEntryDate" type="date" aria-label="记录日期" /><button class="primary-button" type="submit">保存心里话 <span>↗</span></button></div>
           </form>
         </div>
         <div class="daily-notes-panel reveal">
-          <div class="daily-notes-head"><span>OUR LITTLE NOTES</span><strong id="dailyNotesCount">0</strong></div>
+          <div class="daily-notes-head"><span>留言记录</span><strong id="dailyNotesCount">0</strong></div>
           <div class="daily-notes-list" id="dailyNotesList"></div>
-        </div>
-      </div>
-    </section>
-    <section class="section vault-section" id="vault">
-      <div class="section-index reveal"><span>05</span><i></i><small>CLOSED AFTER MIDNIGHT</small></div>
-      <div class="vault-layout">
-        <div class="vault-copy">
-          <p class="kicker reveal">For us only</p>
-          <h2 class="display-title reveal">吃完这一餐，<br /><em>还有一封信。</em></h2>
-          <p class="section-aside reveal">用只有我们知道的暗号打开。它不是银行保险箱，却替我们留住一些不想随便说出口的话。</p>
-          <form id="vaultForm" class="vault-form reveal">
-            <label for="passphrase">我们的暗号</label>
-            <div><input id="passphrase" type="password" autocomplete="off" placeholder="输入只有我们知道的那串数字" required /><button class="primary-button" type="submit">开封 <span>↗</span></button></div>
-            <small>提示：我们的第一个纪念日，或者那串熟悉的数字。</small>
-            <p id="vaultError" class="error" role="alert"></p>
-          </form>
-        </div>
-        <div class="vault-letter" id="vaultLetter" hidden>
-          <div class="letter-head"><span>A LETTER FOR US</span><span>SEALED WITH LOVE</span></div>
-          <h3>亲爱的你：</h3>
-          <p id="vaultContent"></p>
-          <p class="signature">永远站在你这边的我</p>
-          <button class="letter-close" id="closeLetter" type="button">收起信纸 ×</button>
         </div>
       </div>
     </section>
@@ -356,28 +345,28 @@
   <footer class="site-footer">
     <div class="app-promo reveal">
       <span class="monogram">O.</span>
-      <div><p>把 OURS 放到手机桌面</p><small>支持离线打开。像 App 一样，随时回我们的餐厅。</small></div>
+      <div><p>把 OURS 放到手机桌面</p><small>添加到主屏幕后，可以离线查看本机内容。</small></div>
       <button id="installAppFooter" type="button">安装到手机 <span>↗</span></button>
     </div>
     <div class="backup-actions reveal">
-      <div><p>把我们的小世界带走</p><small>备份会包含私人照片和记录，请只保存在你信任的设备。</small></div>
+      <div><p>数据备份</p><small>完整备份包含私人照片、礼物、未提交的菜和草稿，请勿转发。</small></div>
       <button id="exportData" type="button">导出备份 <span>↓</span></button>
       <button id="importData" type="button">导入备份 <span>↑</span></button>
       <input id="importDataFile" type="file" accept="application/json,.json,application/zip,.zip" hidden />
     </div>    <div class="footer-bottom">
-      <span>OURS / PRIVATE SUPPER CLUB</span>
+      <span>OURS</span>
       <button id="heartButton" type="button">今天也很喜欢你 <strong id="heartCount">0</strong></button>
-      <span>TABLE 02 · <b id="liveTime">--:--</b></span>
+      <span><b id="liveTime">--:--</b></span>
     </div>
   </footer>  <button class="order-fab" id="orderFab" type="button" aria-controls="orderDrawer" aria-expanded="false">
-    <span>今晚的桌</span><i id="orderFabCount">0</i><b>查看点单 ↗</b>
+    <span>已选</span><i id="orderFabCount" aria-live="polite">0</i><span>份</span><b>查看点菜单 →</b>
   </button>
 
   <div class="drawer-layer" id="orderLayer" hidden>
     <button class="drawer-backdrop" id="orderBackdrop" type="button" aria-label="关闭点单"></button>
-    <aside class="order-drawer" id="orderDrawer" aria-hidden="true" aria-labelledby="orderTitle">
+    <aside class="order-drawer" id="orderDrawer" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="orderTitle">
       <header>
-        <div><p>YOUR ORDER / TABLE 02</p><h2 id="orderTitle">今晚的桌</h2></div>
+        <div><h2 id="orderTitle">这顿吃什么</h2></div>
         <button class="close-button" id="closeOrder" type="button" aria-label="关闭点单">×</button>
       </header>
       <div class="order-body" id="orderBody">
@@ -388,19 +377,22 @@
         </div>
       </div>
       <div class="order-summary" id="orderSummary">
-        <label for="orderNote">给厨房留句话</label>
-        <textarea id="orderNote" maxlength="120" placeholder="少一点辣，多一点你喜欢的味道。"></textarea>
-        <div class="order-total"><span><small>EST. TOTAL</small><strong id="orderTotal">¥ 0</strong></span><button id="submitOrder" type="button">交给厨房 <span>↗</span></button></div>
+        <div class="meal-time" id="cookChoice" hidden><label for="mealCook">这次谁做</label><select id="mealCook"><option value="owner"></option><option value="member"></option></select></div>
+        <div class="meal-time"><label for="mealTime">想几点吃</label><input type="time" id="mealTime" aria-label="想几点吃，可不填"></div>
+        <label for="orderNote">口味和备注</label>
+        <textarea id="orderNote" rows="2" maxlength="120" placeholder="比如少放辣，多煮点米饭"></textarea>
+        <div class="order-total"><span><small>预计食材费</small><strong id="orderTotal">¥ 0</strong></span><button id="submitOrder" type="button">确认菜单</button></div>
       </div>
       <div class="order-success" id="orderSuccess" hidden>
         <span class="success-mark">✓</span>
-        <p>ORDER CONFIRMED</p>
-        <h3>今晚，等你入席。</h3>
+        <p id="orderDelivery" role="status">点菜单已保存</p>
+        <h3>菜单已保存</h3>
         <strong id="orderNumber">NO. 0000</strong>
         <p id="orderSuccessCopy"></p>
-        <button id="shareOrder" type="button">分享今晚菜单</button>
-        <button id="copyOrder" type="button">复制点菜单</button>
-        <button id="newOrder" type="button">再点一桌</button>
+        <button id="viewSavedMeal" type="button">查看这顿饭</button>
+        <button id="shareOrder" type="button">分享菜单</button>
+        <button id="copyOrder" type="button">复制菜单</button>
+        <button id="newOrder" type="button">重新选菜</button>
       </div>
     </aside>
   </div>
@@ -408,7 +400,7 @@
     <button class="modal-backdrop" id="dishBackdrop" type="button" aria-label="关闭菜谱"></button>
     <article class="dish-dialog" id="dishDialog" role="dialog" aria-modal="true" aria-labelledby="dishModalTitle">
       <button class="close-button dish-close" id="closeDish" type="button" aria-label="关闭菜谱">×</button>
-      <div class="dish-dialog-visual"><img id="dishModalImage" src="assets/dish-scallop.svg" alt="" /><span id="dishModalCategory">前菜</span></div>
+      <div class="dish-dialog-visual"><img id="dishModalImage" decoding="async" loading="eager" alt="" /><span id="dishModalCategory">前菜</span></div>
       <div class="dish-dialog-copy">
         <p class="kicker">RECIPE Nº <span id="dishModalNumber">01</span></p>
         <h2 id="dishModalTitle">菜品名称</h2>
@@ -416,7 +408,7 @@
         <div class="recipe-meta"><span id="dishModalTime">25 MIN</span><span id="dishModalServes">SERVES 2</span><span id="dishModalFlavor">清爽</span></div>
         <div class="dish-personal-row">
           <label>学习状态<select id="dishLearningStatus"><option value="want">还没学</option><option value="practice">正在练习</option><option value="done">我学会啦</option></select></label>
-          <button id="toggleDishFavorite" type="button"><span>♡</span> 她的最爱</button>
+          <button id="toggleDishFavorite" type="button"><span>♡</span> 常吃的菜</button>
           <button id="toggleDishCraving" type="button"><span>♡</span> 想吃</button>
           <label class="dish-plan-label">计划做 <input id="dishPlannedDate" type="date" /></label>
         </div>
@@ -428,17 +420,17 @@
           <div class="cook-step-toolbar"><span id="cookStepProgress">0 / 0 步</span><span class="cook-toolbar-actions"><button id="startCooking" type="button">开始做菜</button><button id="resetCookingSteps" type="button">重新开始</button></span></div>
           <div class="cooking-journal" id="cookingJournal" hidden>
             <label>这次做得怎么样<select id="cookingRating"><option value="5">5 · 很好吃</option><option value="4">4 · 不错</option><option value="3">3 · 还可以</option><option value="2">2 · 再练练</option><option value="1">1 · 下次一定</option></select></label>
-            <textarea id="cookingNotes" rows="3" maxlength="240" placeholder="记下这次的火候、味道，或者她的一句话。"></textarea>
+            <textarea id="cookingNotes" rows="3" maxlength="240" placeholder="记下这次的火候、味道，或者对方的评价。"></textarea>
             <button class="primary-button" id="finishCooking" type="button">完成这道菜 <span>↗</span></button>
           </div>
         </div>
         <section class="cooking-history" id="cookingHistory" hidden></section>
         <div class="dish-modal-actions">
           <div class="modal-order-actions">
-            <div class="quantity-control"><button id="modalMinus" type="button">−</button><span id="modalQuantity">1</span><button id="modalPlus" type="button">＋</button></div>
+            <div class="quantity-control"><button id="modalMinus" aria-label="减少一份" type="button">−</button><span id="modalQuantity">1</span><button id="modalPlus" aria-label="增加一份" type="button">＋</button></div>
             <button class="edit-dish-button" id="editDish" type="button" hidden>编辑菜谱</button>
           </div>
-          <button class="primary-button" id="modalAddDish" type="button">加入今晚的桌 <span>↗</span></button>
+          <button class="primary-button" id="modalAddDish" type="button">加入点菜单</button>
         </div>
       </div>
     </article>
@@ -447,7 +439,7 @@
     <button class="modal-backdrop" id="editorBackdrop" type="button" aria-label="关闭菜谱编辑器"></button>
     <section class="dish-editor" id="dishEditor" role="dialog" aria-modal="true" aria-labelledby="dishEditorTitle">
       <header class="editor-head">
-        <div><p>OUR RECIPE BOOK</p><h2 id="dishEditorTitle">自定义菜品</h2></div>
+        <div><p></p><h2 id="dishEditorTitle">自定义菜品</h2></div>
         <button class="close-button" id="closeDishEditor" type="button" aria-label="关闭编辑器">×</button>
       </header>
       <form id="dishEditorForm">
@@ -473,7 +465,7 @@
             <div class="form-grid">
               <label class="field field-wide">菜名<input id="dishName" name="name" maxlength="30" placeholder="例如：她最爱的番茄牛腩" required /></label>
               <label class="field">分类<select id="dishCategory" name="category"><option>前菜</option><option>主菜</option><option>主食</option><option>甜点</option><option>饮品</option><option>小吃</option></select></label>
-              <label class="field">价格<input id="dishPrice" name="price" type="number" min="0" max="9999" step="1" value="68" required /></label>
+              <label class="field">预计食材费<input id="dishPrice" name="price" type="number" min="0" max="9999" step="1" value="68" required /></label>
             </div>            <div class="form-grid">
               <label class="field field-wide">英文名（可选）<input id="dishEn" maxlength="40" placeholder="例如：TOMATO BEEF" /></label>
               <label class="field">烹饪时间<input id="dishTime" maxlength="16" placeholder="45 MIN" /></label>
@@ -499,7 +491,7 @@
     <button class="drawer-backdrop" id="shoppingBackdrop" type="button" aria-label="关闭买菜清单"></button>
     <aside class="shopping-drawer" id="shoppingDrawer" aria-hidden="true" aria-labelledby="shoppingTitle">
       <header>
-        <div><p>MARKET LIST / FOR TONIGHT</p><h2 id="shoppingTitle">买菜清单</h2></div>
+        <div><p></p><h2 id="shoppingTitle">买菜清单</h2></div>
         <button class="close-button" id="closeShopping" type="button" aria-label="关闭买菜清单">×</button>
       </header>
       <div class="shopping-progress-head"><span id="shoppingProgress">0 / 0 已买</span><i><b id="shoppingProgressBar"></b></i></div>
@@ -547,8 +539,8 @@
   <div class="modal-layer event-editor-layer" id="eventEditorLayer" hidden>
     <button class="modal-backdrop" id="eventEditorBackdrop" type="button" aria-label="关闭日程编辑器"></button>
     <section class="event-editor" id="eventEditor" role="dialog" aria-modal="true" aria-labelledby="eventEditorTitle">
-      <header><div><p>OUR CALENDAR</p><h2 id="eventEditorTitle">安排一次约会</h2></div><button class="close-button" id="closeEventEditor" type="button" aria-label="关闭">×</button></header>
-      <form id="eventForm">
+      <header><div><p></p><h2 id="eventEditorTitle">安排一次约会</h2></div><button class="close-button" id="closeEventEditor" type="button" aria-label="关闭">×</button></header>
+      <form id="eventForm"><button class="primary-button" id="acceptDate" type="button" hidden>这个时间我可以，确认约会</button>
         <input id="eventId" type="hidden" />
         <input id="eventTodoId" type="hidden" />
         <label class="field field-wide">标题<input id="eventTitle" maxlength="50" required placeholder="例如：周末去湖边野餐" /></label>
@@ -580,7 +572,7 @@
             </div>
           </div>
         </details>
-        <p class="form-feedback" id="eventFormFeedback" role="status"></p>
+        <small class="notice-copy">日程提醒只在应用内显示。需要手机提醒，请导出到系统日历。</small><p class="form-feedback" id="eventFormFeedback" role="status"></p>
         <div class="editor-actions">
           <button class="danger-button" id="deleteEvent" type="button" hidden>删除日程</button>
           <span></span>
@@ -594,7 +586,7 @@
   <div class="modal-layer reminders-layer" id="remindersLayer" hidden>
     <button class="modal-backdrop" id="remindersBackdrop" type="button" aria-label="关闭提醒中心"></button>
     <section class="reminders-dialog" role="dialog" aria-modal="true" aria-labelledby="remindersTitle">
-      <header><div><p>REMINDERS, NOT PRESSURE</p><h2 id="remindersTitle">提醒中心</h2></div><button class="close-button" id="closeReminders" type="button" aria-label="关闭">×</button></header>
+      <header><div><p></p><h2 id="remindersTitle">提醒中心</h2></div><button class="close-button" id="closeReminders" type="button" aria-label="关闭">×</button></header>
       <div class="reminders-body" id="remindersBody"></div>
       <div class="reminders-actions"><button class="primary-button" id="exportRemindersIcs" type="button">导出到系统日历 <span>↗</span></button></div>
     </section>
@@ -603,7 +595,7 @@
   <div class="modal-layer search-layer" id="searchLayer" hidden>
     <button class="modal-backdrop" id="searchBackdrop" type="button" aria-label="关闭搜索"></button>
     <section class="search-dialog" role="dialog" aria-modal="true" aria-labelledby="searchTitle">
-      <header><div><p>SEARCH OUR LITTLE WORLD</p><h2 id="searchTitle">找到我们的记录</h2></div><button class="close-button" id="closeSearch" type="button" aria-label="关闭">×</button></header>
+      <header><div><p></p><h2 id="searchTitle">找到我们的记录</h2></div><button class="close-button" id="closeSearch" type="button" aria-label="关闭">×</button></header>
       <div class="search-controls">
         <input id="globalSearchInput" type="search" maxlength="80" autocomplete="off" placeholder="搜索时光、菜谱、愿望、日程、心里话…" />
         <div class="search-filter-row">
@@ -655,7 +647,7 @@
     <a href="#memories" data-section="memories"><span>◐</span>时光</a>
     <a href="#menu" data-section="menu"><span>⌘</span>点菜</a>
     <a href="#wishes" data-section="wishes"><span>✦</span>愿望</a>
-    <a href="#vault" data-section="vault"><span>♡</span>我们</a>
+    <a href="#/us" data-section="us"><span>♡</span>我们</a>
     <button class="dock-more" id="dockMore" type="button" aria-label="打开更多页面"><span>•••</span>更多</button>
   </nav>
 </body>

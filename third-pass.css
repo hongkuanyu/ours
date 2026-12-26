@@ -62,10 +62,7 @@ select:focus-visible,
 .menu-section a:focus-visible,
 .menu-section input:focus-visible,
 .menu-section textarea:focus-visible,
-.menu-section select:focus-visible,
-.vault-section button:focus-visible,
-.vault-section a:focus-visible,
-.vault-section input:focus-visible {
+.menu-section select:focus-visible {
   outline-color: var(--gold);
   box-shadow: 0 0 0 5px rgba(209, 170, 107, .14);
 }
@@ -254,7 +251,7 @@ img.media-loaded { opacity: 1; }
 .mobile-dock .dock-more {
   font-size: 11px;
 }
-.section-aside, .memory-summary p, .dish-desc, .memory-copy span, .recipe-columns li, .daily-note-form label, .daily-note-form textarea, .wish-form input, .vault-form small, .vault-form label{
+.section-aside, .memory-summary p, .dish-desc, .memory-copy span, .recipe-columns li, .daily-note-form label, .daily-note-form textarea, .wish-form input{
   font-size: 14px;
   line-height: 1.72;
 }
@@ -432,19 +429,6 @@ html.motion-ready :is(.hero-note, .hero-actions, .daily-note, .hero-stage).is-vi
 @keyframes idea-reveal { from { opacity: .35; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Secret letter */
-.vault-section { position: relative; }
-.vault-form label { font-size: 12px; }
-.vault-form input { min-height: 52px; font-size: 16px; }
-.vault-form .primary-button { min-height: 52px; }
-.vault-letter { border-radius: 2px; box-shadow: 0 32px 90px rgba(0, 0, 0, .36); }
-.vault-letter:not([hidden]) { animation: letter-unfold 620ms var(--ease-out); transform-origin: top center; }
-@keyframes letter-unfold {
-  from { opacity: 0; transform: translateY(-12px) rotateX(-7deg) scale(.985); }
-  to { opacity: 1; transform: translateY(0) rotateX(0) scale(1); }
-}
-.letter-head, .letter-close { font-size: 10px; }
-.vault-letter p { font-size: clamp(18px, 1.55vw, 22px); line-height: 1.9; }
-/* Shared forms and feedback */
 .field { font-size: 12px; letter-spacing: .02em; }
 .field input,
 .field textarea,
@@ -577,7 +561,7 @@ input::placeholder, textarea::placeholder { opacity: .7; }
   .memory-copy span { font-size: 14px; }
   .memory-dialog figcaption span { font-size: 14px; }
   .memory-dialog figcaption p { font-size: 11px; }
-  .menu-section .display-title, .vault-section .display-title { font-size: clamp(44px, 12.5vw, 62px); }
+  .menu-section .display-title { font-size: clamp(44px, 12.5vw, 62px); }
   .menu-toolbar { gap: 12px; }
   .menu-filters { width: calc(100vw - 40px); flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
   .menu-filters::-webkit-scrollbar { display: none; }
@@ -607,11 +591,6 @@ input::placeholder, textarea::placeholder { opacity: .7; }
 
 
 
-  .vault-layout { gap: 28px; }
-  .vault-form > div { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  .vault-form .primary-button { width: 100%; }
-  .vault-letter { padding: 25px 20px; }
-  .vault-letter p { font-size: 18px; line-height: 1.85; }
   .app-promo { grid-template-columns: 1fr; text-align: left; }
   .app-promo button { width: 100%; min-height: 44px; }
   .backup-actions { gap: 10px; padding-bottom: 34px; }

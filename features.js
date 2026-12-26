@@ -20,14 +20,8 @@
   const dialogFocus = new WeakMap();
 
 
-  let toastTimer = 0;
   function toast(message) {
-    const element = $('#toast');
-    if (!element) return;
-    element.textContent = message;
-    element.classList.add('is-visible');
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => element.classList.remove('is-visible'), 2600);
+    window.OURS_APP?.showToast(message);
   }
 
   function openDialog(layer, panel) {
@@ -175,6 +169,7 @@
 
   function writeDiaryDraft() {
     const text = $('#dailyNoteInput').value;
+    const replyTo=$('#replyContext').dataset.id || '';
     const date = $('#dailyNoteEntryDate').value || todayISO();
     const status = $('#dailyDraftStatus');
     if (!text.trim()) {
@@ -182,14 +177,19 @@
       if (status) status.textContent = '';
       return;
     }
-    store.setJSON(DIARY_DRAFT_KEY, [{ date, text, updatedAt: new Date().toISOString() }]);
-    if (status) status.textContent = `草稿已自动保存 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
+    if (!store.setJSON(DIARY_DRAFT_KEY, [{ date, text, replyTo, editingDailyNoteId, updatedAt: new Date().toISOString() }])) { if(status) status.textContent='草稿没能保存，请先复制文字'; return; }
+    if (status) status.textContent = `草稿仅存本机 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
   }
 
   function restoreDiaryDraft() {
     const drafts = store.getJSON(DIARY_DRAFT_KEY, []);
     const draft = Array.isArray(drafts) ? drafts[0] : null;
     if (!draft?.text) return;
+    if (draft.editingDailyNoteId && dailyNotes.some(n=>n.id===draft.editingDailyNoteId)){
+      editingDailyNoteId=draft.editingDailyNoteId;
+      $('#cancelNoteEdit').hidden=false;
+    }
+    showReply(draft.replyTo);
     $('#dailyNoteInput').value = draft.text;
     $('#dailyNoteEntryDate').value = draft.date || todayISO();
     const status = $('#dailyDraftStatus');
@@ -199,13 +199,14 @@
   function renderDailyNotes() {
     const list = $('#dailyNotesList');
     if (!list) return;
-    const sorted = [...dailyNotes].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const sorted = [...dailyNotes].sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
     $('#dailyNotesCount').textContent = String(sorted.length);
     list.innerHTML = sorted.length ? sorted.map((note) => `
       <article class="daily-note-item" data-note-id="${escapeHTML(note.id)}">
-        <time datetime="${escapeHTML(note.date)}">${escapeHTML(note.date)}</time>
+        <time datetime="${escapeHTML(note.date)}">${escapeHTML(note.date)}　${['owner','member'].includes(note.by)?escapeHTML(window.OURS_NAMES.name(note.by)):''}</time>
+        ${note.replyTo?`<blockquote>${escapeHTML(dailyNotes.find(n=>n.id===note.replyTo)?.text?.slice(0,55)||'原留言已移除')}</blockquote>`:''}
         <p>${escapeHTML(note.text)}</p>
-        <div class="daily-note-actions"><button type="button" data-note-edit="${escapeHTML(note.id)}">编辑</button><button type="button" data-note-delete="${escapeHTML(note.id)}" aria-label="删除这条记录">×</button></div>
+        <div class="daily-note-actions"><button type="button" data-reply>回复</button><button type="button" data-note-edit="${escapeHTML(note.id)}">编辑</button><button type="button" data-note-delete="${escapeHTML(note.id)}" aria-label="删除这条记录">×</button></div>
       </article>
     `).join('') : '<div class="shopping-empty">还没有写下今天的心里话。</div>';
   }
@@ -223,9 +224,39 @@
     }, 320);
   });
 
+  function showReply(id) {
+    const target=dailyNotes.find(n=>n.id===id);
+    const context=$('#replyContext');
+    $('#dailyNoteForm button[type="submit"]').textContent=editingDailyNoteId?'更新心里话':target?'保存回复':'保存心里话';
+    context.hidden=!target;
+    context.dataset.id=target?.id || '';
+    context.textContent=target?'回复「'+target.text.slice(0,32)+'」　×':'';
+  }
+  function clearNoteEditor() {
+    window.clearTimeout(dailyDraftTimer);
+    dailyDraftTimer=0;
+    editingDailyNoteId=null;
+    $('#cancelNoteEdit').hidden=true;
+    $('#dailyNoteInput').value='';
+    $('#dailyNoteEntryDate').value=todayISO();
+    $('#dailyDraftStatus').textContent='';
+    showReply();
+    store.setJSON(DIARY_DRAFT_KEY,[]);
+  }
+
   function bindDailyNotes() {
+    $('#cancelNoteEdit').onclick=()=>{
+      const note=dailyNotes.find(n=>n.id===editingDailyNoteId);
+      if (note && (note.text!==$('#dailyNoteInput').value || note.date!==$('#dailyNoteEntryDate').value) &&
+          !confirm('放弃这次修改？原来的心里话会保留。')) return;
+      clearNoteEditor();
+      $('#dailyNoteInput').focus();
+    };
+    $('#replyContext').onclick=()=>{showReply();writeDiaryDraft();};
     $('#dailyNoteEntryDate').value = todayISO();
     restoreDiaryDraft();
+    $('#dailyNoteEntryDate').addEventListener('change',writeDiaryDraft);
+    window.addEventListener('pagehide',()=>{if(dailyDraftTimer)writeDiaryDraft();});
     $('#dailyNoteInput').addEventListener('input', () => {
       const status = $('#dailyDraftStatus');
       if (status) status.textContent = '正在保存草稿…';
@@ -236,28 +267,26 @@
       event.preventDefault();
       const text = $('#dailyNoteInput').value.trim();
       if (!text) return;
+      const previousNotes=dailyNotes.map(n=>({...n}));
       const existing = dailyNotes.find((note) => note.id === editingDailyNoteId);
       if (existing) {
         existing.text = text;
         existing.date = $('#dailyNoteEntryDate').value || todayISO();
         existing.updatedAt = new Date().toISOString();
       } else {
-        dailyNotes.push({ id: uid('note'), date: $('#dailyNoteEntryDate').value || todayISO(), text, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+        dailyNotes.push({ id: uid('note'), replyTo:$('#replyContext').dataset.id || '', by:window.OURS_CLOUD?.getAuth()?.couple?.role || 'local', date: $('#dailyNoteEntryDate').value || todayISO(), text, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
       }
       if (!store.setJSON('ours-daily-notes-v1', dailyNotes)) {
+        dailyNotes=previousNotes;
         toast('保存失败，请检查浏览器存储空间。');
         return;
       }
-      editingDailyNoteId = null;
-      store.setJSON(DIARY_DRAFT_KEY, []);
-      $('#dailyNoteInput').value = '';
-      $('#dailyNoteEntryDate').value = todayISO();
-      $('#dailyNoteForm button[type="submit"]').innerHTML = '收进日记 <span>↗</span>';
+      clearNoteEditor();
       const status = $('#dailyDraftStatus');
-      if (status) status.textContent = existing ? '日记已经更新。' : '今天的话已经收进日记。';
+      if (status) status.textContent = existing ? '心里话已更新。' : '心里话已保存。';
       renderDailyNotes();
       document.dispatchEvent(new CustomEvent('ours:data-changed'));
-      toast(existing ? '日记已经更新。' : '今天的话已经收进日记。');
+      toast(existing ? '心里话已更新。' : '心里话已保存。');
       if (!existing) sparkle(window.innerWidth - 80, window.innerHeight - 100);
     });
     $('#dailyNotesList').addEventListener('click', (event) => {
@@ -265,18 +294,29 @@
       if (!item) return;
       const note = dailyNotes.find((entry) => entry.id === item.dataset.noteId);
       if (!note) return;
-      if (event.target.closest('[data-note-edit]')) {
-        editingDailyNoteId = note.id;
-        $('#dailyNoteInput').value = note.text;
-        $('#dailyNoteEntryDate').value = note.date;
-        $('#dailyNoteForm button[type="submit"]').innerHTML = '更新日记 <span>↗</span>';
-        $('#dailyNoteInput').focus({ preventScroll: true });
+      if (event.target.closest('[data-reply],[data-note-edit]')) {
+        if($('#dailyNoteInput').value.trim() && !confirm('替换正在写的草稿？')) return;
+        clearNoteEditor();
+        if(event.target.closest('[data-reply]')){
+          showReply(note.id);
+        } else {
+          editingDailyNoteId = note.id;
+          $('#cancelNoteEdit').hidden=false;
+          $('#dailyNoteInput').value=note.text;
+          $('#dailyNoteEntryDate').value=note.date;
+          showReply();
+        }
+        $('#dailyNoteInput').focus({preventScroll:true});
+        $('#dailyNoteForm').scrollIntoView({block:'center',behavior:'instant'});
         return;
       }
       if (event.target.closest('[data-note-delete]')) {
-        if (!window.confirm('删除这篇日记？')) return;
-        dailyNotes = dailyNotes.filter((entry) => entry.id !== note.id);
-        store.setJSON('ours-daily-notes-v1', dailyNotes);
+        if (!window.confirm('删除这条心里话？')) return;
+        const remaining=dailyNotes.filter(entry=>entry.id!==note.id);
+        if(!store.setJSON('ours-daily-notes-v1',remaining)) return toast('删除失败，请检查本机存储空间。');
+        dailyNotes=remaining;
+        if(editingDailyNoteId===note.id) clearNoteEditor();
+        if($('#replyContext').dataset.id===note.id){showReply();writeDiaryDraft();}
         renderDailyNotes();
         document.dispatchEvent(new CustomEvent('ours:data-changed'));
       }
@@ -311,8 +351,8 @@
     $('#wishBar').style.width = `${wishes.length ? complete / wishes.length * 100 : 0}%`;
     list.innerHTML = wishes.map((wish) => `
       <div class="wish-item ${wish.done ? 'is-done' : ''}" data-wish-id="${escapeHTML(wish.id)}">
-        <button type="button" aria-label="${wish.done ? '标记为未完成' : '标记为已完成'}"><span>✓</span></button>
-        <div><p>${escapeHTML(wish.title)}</p><div class="wish-meta">${wish.date ? `<time>${escapeHTML(wish.date)}</time>` : ''}${wish.note ? `<span>${escapeHTML(wish.note)}</span>` : ''}${wish.completedAt ? `<span>完成于 ${escapeHTML(wish.completedAt)}</span>` : ''}</div>${wish.done ? `<button class="wish-memory-button" type="button" data-wish-memory="${escapeHTML(wish.id)}">${wish.memoryId ? '查看纪念' : '留下纪念'}</button>` : `<button class="wish-plan-button" type="button" data-wish-plan="${escapeHTML(wish.id)}">安排约会</button><button class="wish-plan-button" type="button" data-wish-todo="${escapeHTML(wish.id)}">加入待办</button>`}</div>
+        <button type="button" aria-label="${escapeHTML(wish.title)}，${wish.done ? '标记为未完成' : '标记为已完成'}" aria-pressed="${!!wish.done}"><span>✓</span></button>
+        <div><p>${escapeHTML(wish.title)}</p><div class="wish-meta">${wish.date ? `<time>${escapeHTML(wish.date)}</time>` : ''}${wish.note ? `<span>${escapeHTML(wish.note)}</span>` : ''}${wish.completedAt ? `<span>完成于 ${escapeHTML(wish.completedAt)}</span>` : ''}</div>${wish.done ? `<button class="wish-memory-button" type="button" data-wish-memory="${escapeHTML(wish.id)}">${wish.memoryId ? '查看纪念' : '留下纪念'}</button>` : `<button class="wish-plan-button" data-join-wish aria-pressed="${!!wish.interest?.[window.OURS_NAMES.role()]}" type="button">${wish.interest?.[window.OURS_NAMES.role()]?'♥ 我想去':'♡ 我也想去'}</button>${wish.interest?.[window.OURS_NAMES.role()==='owner'?'member':'owner']?`<small class="also">${escapeHTML(window.OURS_NAMES.other())}也想去</small>`:''}<button class="wish-plan-button" type="button" data-wish-plan="${escapeHTML(wish.id)}">约时间</button><button class="wish-plan-button" type="button" data-wish-todo="${escapeHTML(wish.id)}">加入待办</button>`}</div>
         <small>${wish.done ? 'DONE' : 'TO DO'}</small>
       </div>
     `).join('');
@@ -320,9 +360,9 @@
 
   function addWish(title, note = '', date = '') {
     if (!title) return false;
-    wishes.push({ id: uid('wish'), title, note, date, done: false, createdAt: todayISO(), completedAt: null });
+    wishes.unshift({ id: uid('wish'), title, note, date, done: false, createdAt: todayISO(), completedAt: null });
     if (!saveWishes()) {
-      wishes.pop();
+      wishes.shift();
       toast('愿望保存失败，请检查浏览器存储空间。');
       return false;
     }
@@ -335,11 +375,26 @@
   function bindWishesEnhanced() {
     const list = $('#wishList');
     const form = $('#wishForm');
+    const toggle=$('#writeWish');
+    toggle.addEventListener('click',()=>{
+      form.hidden=!form.hidden;
+      toggle.setAttribute('aria-expanded',String(!form.hidden));
+      toggle.textContent=form.hidden?'＋ 添加愿望':'收起';
+      if(!form.hidden) $('#wishInput').focus({preventScroll:true});
+    });
     list.addEventListener('click', (event) => {
       const item = event.target.closest('[data-wish-id]');
       if (!item || !event.target.closest('button')) return;
       const wish = wishes.find((entry) => entry.id === item.dataset.wishId);
       if (!wish) return;
+      if(event.target.closest('[data-join-wish]')){
+        const who=window.OURS_NAMES.role(), old=wish.interest;
+        wish.interest={...old,[who]:!old?.[who]};
+        if(!saveWishes()){wish.interest=old;return toast('愿望没有保存');}
+        renderWishes();
+        document.dispatchEvent(new CustomEvent('ours:data-changed'));
+        return;
+      }
       const todoButton = event.target.closest('[data-wish-todo]');
       if (todoButton) {
         document.dispatchEvent(new CustomEvent('ours:add-todo-from-wish', { detail: { id: wish.id } }));
@@ -386,6 +441,8 @@
       $('#wishInput').value = '';
       $('#wishNote').value = '';
       $('#wishDate').value = '';
+      toggle.click();
+      list.querySelector('button')?.focus({preventScroll:true});
     });
     renderWishes();
   }
@@ -409,7 +466,9 @@
   }
 
   function saveCooking() {
-    return store.setJSON(COOKING_KEY, cooking);
+    const saved = store.setJSON(COOKING_KEY, cooking);
+    if (saved) document.dispatchEvent(new CustomEvent('ours:cooking-changed'));
+    return saved;
   }
 
   function decorateDishCards() {
@@ -417,14 +476,20 @@
       const id = card.dataset.dishId;
       const state = dishState(id);
       card.classList.toggle('is-favorite', Boolean(state.favorite));
+      card.querySelector('.dish-heart')?.setAttribute('aria-pressed',String(Boolean(state.craving)));
       const copy = card.querySelector('.dish-copy');
       const foot = copy?.querySelector('.dish-foot');
       if (!copy || !foot) return;
-      copy.querySelector('.dish-status-row')?.remove();
-      const row = document.createElement('span');
-      row.className = 'dish-status-row';
-      row.innerHTML = `<span class="dish-status" data-status="${state.status}">${statusLabels[state.status] || statusLabels.want}</span>${state.craving ? '<span class="dish-favorite-label">♡ 想吃</span>' : ''}${state.favorite ? '<span class="dish-favorite-label">♥ 她的最爱</span>' : ''}${state.plannedDate ? `<span class="dish-status">计划 ${escapeHTML(state.plannedDate)}</span>` : ''}`;
-      foot.before(row);
+      const label = state.plannedDate ? '计划 ' + state.plannedDate : state.favorite ? '常吃的菜' :
+        state.status === 'done' ? '拿手菜' : state.status === 'practice' ? '练习中' : '';
+      const tag = copy.querySelector('.dish-status-row');
+      if (!label) { tag?.remove(); return; }
+      const row = tag || document.createElement('span');
+      if (row.textContent !== label) row.textContent = label;
+      if (!tag) {
+        row.className = 'dish-status-row';
+        foot.before(row);
+      }
     });
   }
 
@@ -451,9 +516,10 @@
     $('#dishLearningStatus').value = state.status;
     const favoriteButton = $('#toggleDishFavorite');
     favoriteButton.classList.toggle('is-favorite', state.favorite);
-    favoriteButton.innerHTML = state.favorite ? '<span>♥</span> 她的最爱' : '<span>♡</span> 标记她的最爱';
+    favoriteButton.innerHTML = state.favorite ? '<span>♥</span> 常吃的菜' : '<span>♡</span> 设为常吃';
     const cravingButton = $('#toggleDishCraving');
     cravingButton.classList.toggle('dish-craving-label', Boolean(state.craving));
+    cravingButton.setAttribute('aria-pressed',String(Boolean(state.craving)));
     cravingButton.innerHTML = state.craving ? '<span>♥</span> 想吃' : '<span>♡</span> 想吃';
     $('#dishPlannedDate').value = state.plannedDate || '';
     $('#dishModalSteps').innerHTML = dish.steps.map((step, index) => `
@@ -475,7 +541,31 @@
       renderCookingDashboard();
     }
   }
+  function toggleCraving(id) {
+    if (!id) return;
+    const state = dishState(id);
+    state.craving = !state.craving;
+    if (!saveCooking()) {
+      state.craving = !state.craving;
+      return toast('想吃清单未保存，请检查设备空间。');
+    }
+    if ($('#dishModalTitle').dataset.dishId === id && !$('#dishLayer').hidden) renderDishCookingPanel(id);
+    decorateDishCards();
+    window.OURS_APP.filterDishes();
+  }
   function bindCooking() {
+    $('#dishPlannedDate').addEventListener('change',event=>{
+      const id = $('#dishModalTitle').dataset.dishId;
+      if (!id) return;
+      const state = dishState(id), old = state.plannedDate;
+      state.plannedDate = event.target.value;
+      if (!saveCooking()) {
+        event.target.value = state.plannedDate = old || '';
+        return toast('日期未保存，请检查设备空间。');
+      }
+      decorateDishCards();
+    });
+    $('#toggleDishCraving').addEventListener('click', () => toggleCraving($('#dishModalTitle').dataset.dishId));
     document.addEventListener('ours:dishes-rendered', () => { decorateDishCards(); renderCookingDashboard(); });
     document.addEventListener('ours:dish-opened', (event) => renderDishCookingPanel(event.detail.id));
     $('#dishLearningStatus').addEventListener('change', (event) => {
@@ -496,7 +586,7 @@
       saveCooking();
       renderDishCookingPanel(id);
       decorateDishCards();
-      toast(state.favorite ? '已经标记为她的最爱。' : '已取消她的最爱标记。');
+      toast(state.favorite ? '已经标记为常吃的菜。' : '已取消常吃的菜标记。');
     });    $('#dishModalSteps').addEventListener('change', (event) => {
       const checkbox = event.target.closest('input[data-step-index]');
       const id = $('#dishModalTitle').dataset.dishId;
@@ -633,7 +723,7 @@
     if (!list) return;
     shoppingProgress();
     if (!shopping.length) {
-      list.innerHTML = '<div class="shopping-empty">清单还是空的。可以从今晚的桌或本周菜单生成，也可以手动添加。</div>';
+      list.innerHTML = '<div class="shopping-empty">清单还是空的。可以从点菜单或本周菜单生成，也可以手动添加。</div>';
       return;
     }
     const groups = SHOPPING_CATEGORIES.map((category) => ({
@@ -692,7 +782,7 @@
         unit: item.unit,
         original: item.quantity === '' ? [...item.originals].join(' + ') : '',
         category: item.category || shoppingCategory(item.name),
-        checked: previousItem?.checked || false,
+        checked: Boolean(previousItem?.checked && previousItem.unit === item.unit && previousItem.quantity === item.quantity && (item.quantity !== '' || previousItem.original === [...item.originals].join(' + '))),
         manual: false,
         sourceDishIds: [...new Set(item.sourceDishIds)],
         updatedAt: new Date().toISOString(),
@@ -724,8 +814,13 @@
     });
     const previousManual = shopping.filter((item) => item.manual);
     const previousAutomatic = shopping.filter((item) => !item.manual);
-    shopping = [...previousManual, ...mergeShoppingIngredients(ingredients, previousAutomatic)];
+    const generated = mergeShoppingIngredients(ingredients, previousAutomatic);
+    const removed = previousAutomatic.filter(old => !generated.some(row=>row.id===old.id));
+    const previous = shopping;
+    if (removed.length && !confirm('新菜单没有用到'+removed.map(r=>r.name).join('、')+'。替换原菜单的这些食材？手动添加的项目会保留。')) return false;
+    shopping = [...previousManual, ...generated];
     if (!saveShopping()) {
+      shopping = previous;
       toast('采购清单保存失败，请检查浏览器存储空间。');
       return false;
     }
@@ -736,11 +831,19 @@
 
   function generateShoppingFromCart() {
     const cart = window.OURS_APP?.getCart?.() || {};
-    const selections = Object.entries(cart)
+    let selections = Object.entries(cart)
       .filter(([, quantity]) => Number(quantity) > 0)
       .map(([dishId, quantity]) => ({ dishId, servings: Number(quantity) * 2 }));
     if (!selections.length) {
-      toast('今晚的桌还是空的。');
+      const order = store.getJSON('ours-supper-last-order-v2', null);
+      if (Array.isArray(order?.items)) {
+        const dishes = allDishes();
+        selections = order.items.filter(i => dishes.some(d=>d.id===i.id))
+          .map(i => ({ dishId:i.id, servings:Number(i.quantity)*2 }));
+      }
+    }
+    if (!selections.length) {
+      toast('点菜单还是空的。');
       return;
     }
     generateShoppingFromSelections(selections);
@@ -854,14 +957,14 @@
     });
   }
   function bindActiveNavigation() {
-    const sectionMap = { home: 'home', memories: 'memories', relationshipLog: 'memories', menu: 'menu', wishes: 'wishes', vault: 'vault' };
+    const sectionMap = { home: 'home', memories: 'memories', relationshipLog: 'memories', menu: 'menu', wishes: 'wishes' };
     const setActive = (section) => $$('.mobile-dock a').forEach((link) => link.classList.toggle('is-active', link.dataset.section === section));
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) setActive(sectionMap[entry.target.id] || entry.target.id);
       });
     }, { rootMargin: '-42% 0px -48% 0px', threshold: 0 });
-    ['home', 'memories', 'relationshipLog', 'menu', 'wishes', 'vault'].forEach((id) => {
+    ['home', 'memories', 'relationshipLog', 'menu', 'wishes'].forEach((id) => {
       const section = document.getElementById(id);
       if (section) observer.observe(section);
     });
@@ -875,7 +978,13 @@
     if (route === 'life') { renderCookingDashboard(); decorateDishCards(); }
   };
 
-  document.addEventListener('ours:data-changed', () => {
+  document.addEventListener('ours:data-changed', event => {
+    if (event.detail?.source === 'cloud') {
+      cooking = store.getJSON(COOKING_KEY,{}) || {};
+      const list = store.getJSON(SHOPPING_KEY,[]);
+      shopping = Array.isArray(list) ? list.map(normalizeShoppingItem).filter(Boolean) : [];
+      window.OURS_APP?.filterDishes();
+    }
     dailyNotes = store.getJSON('ours-daily-notes-v1', []);
     if (!Array.isArray(dailyNotes)) dailyNotes = [];
     const storedWishes = store.getJSON(WISH_KEY, null);
@@ -909,7 +1018,7 @@
 
   window.OURS_FEATURES_API = {
     allDishes,
-    dishState,
+    dishState, toggleCraving,
     saveCooking,
     getCooking: () => cooking,
     getAllMemories,

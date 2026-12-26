@@ -1,7 +1,7 @@
 (() => {
   const PROFILE_KEY = 'ours-profile-v1';
   const defaults = window.OURS_CONFIG || {};
-  const genericNames = new Set(['亲爱的你', '阿宇', '小猪', 'HKY', 'HYJ', '我', '你']);
+  const genericNames = new Set(['亲爱的你']);
   const legacyStarts = new Set(['2025-05-20']);
   let profile = null;
   try { profile = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch {}
@@ -69,4 +69,17 @@
       document.documentElement.style.setProperty('--wine-bright', normalizedProfile.favoriteColor);
     }, { once: true });
   }
+})();
+// Keep the profile's two original storage slots stable on both devices.
+window.OURS_NAMES = (() => {
+  const role = () => window.OURS_CLOUD?.getAuth()?.couple?.role || 'owner';
+  const name = who => {
+    const pair = window.OURS_STORE.getJSON('ours-profile-v1', {}) || {};
+    const key = who === 'member' ? 'herName' : 'myName';
+    return String(pair[key] || window.OURS_CONFIG[key] || '宝宝').trim();
+  };
+  return { name, role, self:(who=role())=>name(who),
+    other:(who=role())=>name(who==='member'?'owner':'member'),
+    visibility:()=>window.OURS_CLOUD?.getAuth()?.syncEnabled
+      ? '保存后会同步到双人空间' : '当前保存在本机，开启同步后双方可见' };
 })();

@@ -97,9 +97,28 @@
     }
   }
 
+  let sizeRequest;
+  function photoChanged(id) {
+    sizeRequest = null;
+    document.dispatchEvent(new CustomEvent('ours:photo-changed', { detail: { id } }));
+  }
+
+  function listPhotoIds() {
+    return transaction('readonly', store => store.getAllKeys());
+  }
+
+  function photoBytes() {
+    if (!sizeRequest) {
+      sizeRequest = listPhotos().then(rows => rows.reduce((total,row) => total + row.blob.size, 0))
+        .catch(error => { sizeRequest = null; throw error; });
+    }
+    return sizeRequest;
+  }
+
   async function putPhoto(id, blob) {
     if (!id || !(blob instanceof Blob)) throw new Error('照片数据无效。');
-    return transaction('readwrite', (store) => store.put(blob, String(id)));
+    await transaction('readwrite', (store) => store.put(blob, String(id)));
+    photoChanged(String(id));
   }
 
   async function getPhoto(id) {
@@ -107,7 +126,8 @@
   }
 
   async function deletePhoto(id) {
-    return transaction('readwrite', (store) => store.delete(String(id)));
+    await transaction('readwrite', (store) => store.delete(String(id)));
+    photoChanged(String(id));
   }
 
   async function listPhotos() {
@@ -128,10 +148,11 @@
   }
 
   async function replacePhotos(items) {
-    return transaction('readwrite', (store) => {
+    await transaction('readwrite', (store) => {
       store.clear();
       items.forEach((item) => store.put(item.blob, String(item.id)));
     });
+    photoChanged(null);
   }
 
   function blobToDataUrl(blob) {
@@ -273,6 +294,7 @@
   // ZIP entries are stored individually so the originals are never expanded to one giant base64 string.
   let zipReady;
   function zipper() {
+    if (window.zip?.ZipWriter) return Promise.resolve(window.zip);
     if (!zipReady) zipReady=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.src=document.querySelector('script[src="bundle.js"]') ? 'assets/zip-core.min.js' : 'node_modules/@zip.js/zip.js/dist/zip-core.min.js';
@@ -357,7 +379,7 @@
   }
 
   window.OURS_STORE = {
-    getJSON, setJSON, putPhoto, getPhoto, deletePhoto, listPhotos,
+    getJSON, setJSON, putPhoto, getPhoto, deletePhoto, listPhotos, listPhotoIds, photoBytes,
     exportData, importData, archive, restoreFile, markBackupExported, migrate, SCHEMA_VERSION,
   };
 })();

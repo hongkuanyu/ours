@@ -800,6 +800,11 @@ declare
 begin
   if auth.uid() is null or not public.ours_is_member(p_couple_id) then raise exception 'ACCESS_DENIED'; end if;
   if p_record_key !~ '^ours-[a-z0-9-]+-v[0-9]+$' or char_length(p_record_key) > 80 then raise exception 'INVALID_RECORD_KEY'; end if;
+  -- The RPC decoder maps a JSON null argument to SQL NULL. A cleared date
+  -- is a real sync value, so persist it as the JSON literal null.
+  if p_record_key = 'ours-next-meeting-v1' and p_payload is null then
+    p_payload := 'null'::jsonb;
+  end if;
   perform 1 from public.ours_couples where id = p_couple_id for update;
 
   if exists (select 1 from public.ours_sync_mutations where couple_id = p_couple_id and mutation_id = p_mutation_id) then

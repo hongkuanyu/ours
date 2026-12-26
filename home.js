@@ -1,0 +1,104 @@
+// Secondary navigation uses the same URLs as search, reminders and quick actions.
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const shell = window.OURS_APP_SHELL;
+  const pages = {
+    life: [['menu','选菜'],['weeklyMenuCard','一周菜单'],['cooking','做饭记录']],
+    memories: [['memories','相册与记录'],['daily','心里话']],
+    plans: [['schedule','约会'],['sharedTodos','待办'],['wishes','愿望']],
+    us: [['ourHome','我们'],['preferenceShelf','彼此的喜好'],['giftShelf','礼物与惊喜'],['cloudSync','双人空间'],['appSiteFooter','备份与安装']]
+  };
+  const home = $('.app-view--us .app-page-intro');
+  home.id='ourHome';
+  const basics = document.createElement('section');
+  basics.id='ourThings';
+  const details = [
+    ['preferenceShelf','us','彼此的喜好','喜欢和不喜欢的事'],
+    ['giftShelf','plusCircle','礼物与惊喜','仅存本机'],
+    ['cloudSync','settings','双人空间','登录与同步'],
+    ['appSiteFooter','memories','备份与安装','导入、导出与更新']
+  ];
+  basics.innerHTML='<div id="ourDates"></div><div class="home-links">'+details.map(([id,icon,title,desc])=>
+    '<a href="#/us/'+id+'">'+shell.icon(icon)+'<strong>'+title+'</strong><small id="hint-'+id+'">'+desc+'</small>'+shell.icon('chevron')+'</a>').join('')+'</div>';
+  home.after(basics);
+  basics.append($('#heartButton'));
+  const review=$('#openYearReview');
+  review.textContent='年度回顾';
+  home.querySelector('.app-page-intro-actions').append(review);
+  const backup=$('#appSiteFooter');
+  backup.prepend($('#backupNudge'));
+  backup.append(home.querySelector('[data-app-action="check-update"]'));
+  const overview=$('#todayWeekGrid');
+  overview.setAttribute('aria-label','今天的安排');
+  const panels={};
+  for(const [route,items] of Object.entries(pages)){
+    const nav=document.createElement('nav');
+    nav.className='section-switch';
+    nav.setAttribute('aria-label',route==='us'?'返回我们':'切换栏目');
+    if(route==='us') nav.innerHTML='<a href="#/us">‹　返回我们</a>';
+    else nav.innerHTML=items.map(([id,label])=>'<a href="#/'+route+'/'+id+'" data-panel="'+id+'">'+label+'</a>').join('');
+    $('.app-view--'+route).prepend(nav);
+    panels[route]=nav;
+  }
+  function names() {
+    const role=window.OURS_NAMES.role();
+    for(const el of document.querySelectorAll('#preferencePerson option, [data-preference-filter]')){
+      const value=el.dataset.preferenceFilter || el.value;
+      if(value==='all') continue;
+      el.textContent=(value==='me')===(role==='owner')?'我':'对方';
+    }
+    const badge=$('#cloudStatusBadge')?.textContent;
+    $('#hint-cloudSync').textContent=badge || '登录与同步';
+    const foot=$('.app-sidebar-foot small');
+    if(foot) foot.textContent=window.OURS_CLOUD?.getAuth()?.syncEnabled?'双人空间 · '+badge:'当前保存在本机';
+    const pair=$('.app-sidebar-foot strong');
+    if(pair)pair.textContent=window.OURS_NAMES.self()+' × '+window.OURS_NAMES.other();
+    const data=window.OURS_STORE.getJSON('ours-profile-v1',{}) || {};
+    $('#ourDates').replaceChildren();
+    for(const [text,value] of [['在一起的日子',data.relationshipStart],[window.OURS_NAMES.name('member')+'的生日',data.birthdayMonth && data.birthdayDay?data.birthdayMonth+' 月 '+data.birthdayDay+' 日':'']]){
+      if(!value)continue;
+      const b=document.createElement('button');
+      b.dataset.appAction='profile';
+      const s=document.createElement('small');s.textContent=text;
+      b.append(s,document.createTextNode(String(value)));
+      $('#ourDates').append(b);
+    }
+  }
+  function show({route,anchor}){
+    const items=pages[route];
+    if(!items)return;
+    const current=items.find(([key])=>key===anchor || (anchor && $('#'+key)?.contains(document.getElementById(anchor)))) || items[0];
+    // Weekly menu and cooking live inside the menu, so keep their parent mounted.
+    const key=items.some(([id])=>id===anchor)?anchor:current[0];
+    for(const [id] of items){
+      const node=$('#'+id);
+      if(node && id!=='menu') node.hidden=id!==key;
+    }
+    const view=$('.app-view--'+route);
+    view.dataset.panel=key;
+    panels[route].querySelectorAll('[data-panel]').forEach(a=>{
+      if(a.dataset.panel===key) a.setAttribute('aria-current','page');
+      else a.removeAttribute('aria-current');
+    });
+    if(route==='us'){
+      panels.us.hidden=key==='ourHome';
+      basics.hidden=!panels.us.hidden;
+      names();
+    }
+    if(route==='life'){
+      view.querySelector('.app-page-intro').hidden=key!=='menu';
+      document.body.classList.toggle('browsing-menu',key==='menu');
+    }
+  }
+  window.OURS_SECTIONS={isRoot:id=>Object.values(pages).some(items=>items.some(([key])=>id===key))};
+  document.addEventListener('ours:section',event=>show(event.detail));
+  document.addEventListener('ours:data-changed',names);
+  const init=()=>{
+    names();
+    show({route:shell.currentRoute(),anchor:location.hash.split('/')[2] || ''});
+    const badge=$('#cloudStatusBadge');
+    if(badge)new MutationObserver(names).observe(badge,{childList:true});
+  };
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
+  else init();
+})();
