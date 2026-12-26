@@ -287,6 +287,133 @@ try {
   assert.equal((await push(dateKey,null,version))[0].status,'conflict');
   assert.equal((await push(dateKey,null,version+1))[0].status,'ok');
   await assert.rejects(push('ours-todos-v1',null,0),{code:'23502'});
+  const devices=[chef,guest];
+  const checkAudit=page=>page.evaluate(()=>window.OURS_CLOUD.getStatus());
+  for(const page of devices){
+    await page.setViewportSize({width:page===chef?390:360,height:page===chef?844:740});
+    await page.goto(root+'#/us');
+    await page.reload();
+    await page.waitForSelector('#heartButton');
+    await page.waitForFunction(()=>window.OURS_CLOUD?.getAuth()?.paired && !window.OURS_CLOUD.getStatus().syncing);
+  }
+  const hearts=page=>page.evaluate(()=>Number(document.querySelector('#heartCount').textContent));
+  const exchange=async()=>{
+    for(const page of [chef,guest,chef]) {
+      assert.equal(await sync(page),true);
+      assert.equal((await checkAudit(page)).conflicts,0);
+    }
+  };
+  // Two people edit different parts of the same profile while offline from each other.
+  const stamp=new Date();
+  for (const page of devices) {
+    await page.click('#ourHome [data-app-action=profile]');
+    const self=page===chef?'#profileOwnerBirthday':'#profileBirthday';
+    assert.equal(await page.locator('.profile-birthday legend').first().innerText(),'我的生日');
+    await page.fill(page===chef?'#profileMyName':'#profileHerName',page===chef?'小满':'小禾');
+    await page.fill(self+'Month',String(stamp.getMonth()+1));
+    await page.fill(self+'Day',String(stamp.getDate()));
+    await page.click('.profile-save');
+    await page.waitForSelector('#profileLayer',{state:'hidden'});
+  }
+  await exchange();
+  for (const page of devices) {
+    const p=await page.evaluate(()=>window.OURS_STORE.getJSON('ours-profile-v1',{}));
+    assert.deepEqual([p.myName,p.herName,p.birthdayDay,p.ownerBirthdayDay],['小满','小禾',stamp.getDate(),stamp.getDate()]);
+    assert.equal(await page.locator('#ourDates button').count(),2);
+    assert.equal(await page.evaluate(()=>window.OURS_LIFE_TOOLS.reminders().filter(r=>r.type==='birthday').length),2);
+  }
+  await guest.goto(root+'#/us/preferenceShelf');
+  await guest.click('#preferenceWriter summary');
+  await guest.waitForFunction(()=>document.querySelector('#preferencePerson').value==='me');
+  await guest.goto(root+'#/us');
+  console.log('PASS: concurrent profile edits, two birthdays, member preference default');
+  await chef.click('#heartButton');
+  await chef.click('#heartButton');
+  await exchange();
+  assert.equal(await hearts(guest),2);
+  await guest.click('#heartButton');
+  await exchange();
+  assert.deepEqual(await Promise.all(devices.map(hearts)),[3,3]);
+  for (const page of devices) await page.click('#heartButton');
+  await exchange();
+  assert.deepEqual(await Promise.all(devices.map(hearts)),[5,5]);
+  for (const page of devices) {
+    await page.goto(root+'#/memories/daily');
+    await page.fill('#dailyNoteInput',page===chef?'A出发了':'B带了伞');
+    await page.click('#dailyNoteForm [type=submit]');
+  }
+  await exchange();
+  for (const page of devices) {
+    assert.deepEqual(await page.evaluate(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).map(n=>n.text).sort()),['A出发了','B带了伞']);
+  }
+  for (const page of devices) {
+    await page.goto(root+'#/plans/sharedTodos');
+    await page.click('#todoWriter summary');
+    await page.fill('#todoTitle',page===chef?'准备蛋糕':'准备蜡烛');
+    await page.click('#todoSubmit');
+    await page.waitForSelector('[data-todo-id]');
+  }
+  await exchange();
+  for (const page of devices) {
+    assert.equal(await page.evaluate(()=>window.OURS_STORE.getJSON('ours-todos-v1',[]).length),2);
+  }
+  // A real collision must not discard unrelated new entries on either side.
+  for (const page of devices) {
+    await page.goto(root+'#/memories/daily');
+    await page.locator('.daily-note-item').filter({hasText:'A出发了'}).locator('[data-note-edit]').click();
+    await page.fill('#dailyNoteInput',page===chef?'六点到':'七点到');
+    await page.click('#dailyNoteForm [type=submit]');
+    await page.fill('#dailyNoteInput',page===chef?'带水':'带伞');
+    await page.click('#dailyNoteForm [type=submit]');
+  }
+  await sync(chef);
+  await sync(guest);
+  assert.equal((await checkAudit(guest)).conflicts,1);
+  await guest.goto(root+'#/us/cloudSync');
+  const conflict=guest.locator('.cloud-conflict');
+  assert.match(await conflict.innerText(),/七点到/);
+  assert.match(await conflict.innerText(),/六点到/);
+  await conflict.scrollIntoViewIfNeeded();
+  await snap(guest,'conflict');
+  await conflict.locator('[data-cloud-resolve=remote]').click();
+  await guest.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
+  await exchange();
+  for(const page of devices){
+    const notes=await page.evaluate(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).map(n=>n.text));
+    assert.deepEqual(notes.sort(),['B带了伞','六点到','带水','带伞'].sort());
+  }
+  console.log('PASS: same-field conflict compares both versions and keeps independent edits');
+  for (const page of devices) {
+    await page.goto(root+'#/us/cloudSync');
+    await idle(page);
+    await page.check('#cloudAutoSync');
+  }
+  await guest.waitForTimeout(1550);
+  await guest.goto(root+'#/memories/daily');
+  await guest.context().setOffline(true);
+  await guest.fill('#dailyNoteInput','离线临时留言');
+  await guest.click('#dailyNoteForm [type=submit]');
+  await guest.waitForTimeout(1200);
+  assert.ok((await checkAudit(guest)).queue>0);
+  await guest.context().setOffline(false);
+  await chef.waitForFunction(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).some(n=>n.text==='离线临时留言'),null,{timeout:10000});
+  assert.equal((await checkAudit(guest)).queue,0);
+  await guest.goto(root+'#/us/cloudSync');
+  await idle(guest);
+  await action(guest,'logout');
+  await guest.waitForSelector('#cloudEmail');
+  await guest.goto(root+'#/memories');
+  await guest.reload();
+  await guest.waitForSelector('#addMemory');
+  assert.equal(await guest.locator('.story-open').count(),0);
+  assert.equal(await guest.evaluate(async()=>(await window.OURS_STORE.listPhotos()).length),0);
+  await guest.goto(root+'#/us/cloudSync');
+  await login(guest,1);
+  await guest.waitForFunction(()=>window.OURS_CLOUD?.getAuth()?.paired);
+  await guest.goto(root+'#/memories');
+  await guest.waitForSelector('.story-open');
+  assert.equal(await guest.locator('.story-open').count(),2);
+  console.log('PASS: hearts, concurrent notes and todos, offline catchup, auto sync, logout isolation and return');
   console.log('PASS: empty date on first sync, date edit, conflict, clear, unrelated null rejection');
   console.log('PASS: simultaneous stories and comments, failed upload, retry, photo download on partner device');
   assert.deepEqual(errors,[]);

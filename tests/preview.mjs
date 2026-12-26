@@ -81,8 +81,15 @@ try{
   await page.click('#ourHome [data-app-action=profile]');
   await page.fill('#profileMyName','小安');
   await page.fill('#profileHerName','小南');
+  await page.setInputFiles('#profilePhoto','assets/shore-small.webp');
+  await page.waitForSelector('#removeProfilePhoto:visible');
   await page.click('.profile-save');
   await page.waitForSelector('#usPortrait:has-text("小安")');
+  await page.waitForSelector('#profileLayer',{state:'hidden'});
+  await page.click('.home-links a[href="#/us/appSiteFooter"]');
+  await page.waitForSelector('#backupPhotoInfo:has-text("1 张")');
+  await snap('backup');
+  assert.equal(await page.isVisible('#installAppFooter'),false);
   await go('plans');
   await page.click('#addEvent');
   await page.fill('#eventTitle','傍晚看落日');

@@ -153,13 +153,12 @@
       result.push({ id, type, title, date: typeof date === 'string' ? date : dateToISO(parsed), triggerDate: dateToISO(trigger), days: lead, notes });
     };
     const profile = store.getJSON('ours-profile-v1', {}) || {};
-    const config = window.OURS_CONFIG;
     if (reminderSettings.anniversary?.enabled) {
       const start = profile.relationshipStart ? parseDate(profile.relationshipStart) : null;
-      push('anniversary', '恋爱纪念日', annualDate(start ? start.getMonth() + 1 : 5, start ? start.getDate() : 20), reminderSettings.anniversary.days, 'anniversary');
+      if(start) push('anniversary', '恋爱纪念日', annualDate(start.getMonth()+1,start.getDate()), reminderSettings.anniversary.days, 'anniversary');
     }
     if (reminderSettings.birthday?.enabled) {
-      push('birthday', window.OURS_NAMES.name('member')+'的生日', annualDate(profile.birthdayMonth || config.birthday.month, profile.birthdayDay || config.birthday.day), reminderSettings.birthday.days, 'birthday');
+      for(const b of window.OURS_PROFILE.birthdays(profile))push('birthday',b.title,annualDate(b.month,b.day),reminderSettings.birthday.days,b.id);
     }
     if (reminderSettings.nextMeeting?.enabled) {
       const upcoming = nextEvent();
@@ -492,10 +491,9 @@
   function exportReminderCalendar() {
     const lines = [];
     const profile = store.getJSON('ours-profile-v1', {}) || {};
-    const config = window.OURS_CONFIG;
     const start = profile.relationshipStart ? parseDate(profile.relationshipStart) : null;
-    lines.push(...annualIcsLines('恋爱纪念日', annualDate(start ? start.getMonth() + 1 : 5, start ? start.getDate() : 20), 'anniversary'));
-    lines.push(...annualIcsLines(window.OURS_NAMES.name('member')+'的生日', annualDate(profile.birthdayMonth || config.birthday.month, profile.birthdayDay || config.birthday.day), 'birthday'));
+    if(start) lines.push(...annualIcsLines('恋爱纪念日', annualDate(start.getMonth()+1,start.getDate()), 'anniversary'));
+    for(const b of window.OURS_PROFILE.birthdays(profile))lines.push(...annualIcsLines(b.title,annualDate(b.month,b.day),b.id));
     events.filter((event) => ['planned', 'confirmed'].includes(event.status)).forEach((event) => lines.push(...eventIcsLines(event)));
     api.getWishes().filter((wish) => !wish.done && wish.date).forEach((wish) => {
       lines.push('BEGIN:VEVENT', `UID:wish-${wish.id}@ours.local`, `DTSTAMP:${icsStamp()}`, `DTSTART;VALUE=DATE:${icsDate(wish.date)}`, `SUMMARY:${icsEscape(wish.title)}`, 'END:VEVENT');
@@ -634,8 +632,6 @@
     }).filter(Boolean);
     const shopping = api.getShopping?.() || [];
     const remainingShopping = shopping.filter((item) => !item.checked).length;
-    const memory = api.getAllMemories().find((item) => !item.seed || item.updatedAt);
-    const relationshipEntries = store.getJSON('ours-relationship-log-v1', []);
     const next = homeUpcomingEvent();
     $('#todayWeekDate').textContent = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now);
     const dueReminders = collectDerivedReminders().filter((item) => item.triggerDate <= todayISO());
@@ -654,16 +650,6 @@
       ${todayMeals.length?`<button class="home-line brief" data-home-action="weekly">${escapeHTML(todayMeals.join(' · '))}　›</button>`:''}
       ${remainingShopping?`<button class="home-line brief" data-home-action="shopping">还有 ${remainingShopping} 项食材待买　›</button>`:''}
       ${dueReminders.length?`<button class="home-line brief" data-home-action="reminders">${dueReminders.length} 项提醒　›</button>`:''}`;
-    const meta = store.getJSON(BACKUP_META_KEY, null);
-    const hasData = Boolean(memory || events.length || api.getWishes().some((wish) => wish.createdAt) || shopping.length || (Array.isArray(relationshipEntries) && relationshipEntries.length));
-    const stale = !meta?.lastExportedAt || (Date.now() - new Date(meta.lastExportedAt).getTime()) > 30 * 86400000;
-    const nudge = $('#backupNudge');
-    if (nudge) {
-      nudge.hidden = !(hasData && stale);
-      nudge.innerHTML = meta?.lastExportedAt
-        ? `上次备份是 ${new Date(meta.lastExportedAt).toLocaleDateString('zh-CN')}。建议定期导出照片和记录。 <button type="button" data-backup-export>现在备份</button>`
-        : '还没有导出过备份。换手机或清除浏览器数据前，请先保存一份。 <button type="button" data-backup-export>现在备份</button>';
-    }
   }
 
   const reminderTypeLabel = { anniversary: '纪念日', birthday: '生日', event: '约会', wish: '愿望', todo: '待办', custom: '自定义' };
@@ -751,6 +737,12 @@
   }
 
   function renderSearchResults() {
+    const count=['searchTypeFilter','searchDateFrom','searchDateTo','searchStatus'].filter(id=>{
+      const value=document.getElementById(id).value.trim();
+      return value && value!=='all';
+    }).length;
+    $('#resetSearchFilters').hidden=!count;
+    $('#searchMore summary').textContent=count?'筛选 · '+count:'筛选';
     const container = $('#searchResults');
     if (!container) return;
     const query = $('#globalSearchInput').value.trim();
@@ -771,7 +763,9 @@
     const wasMenu = document.body.classList.contains('menu-open');
     if (wasMenu) $('#menuToggle')?.click();
     window.setTimeout(() => {
+      $('#searchMore').open=false;
       api.openDialog($('#searchLayer'), $('.search-dialog'));
+      $('.search-dialog').scrollTop=0;
       renderSearchResults();
       window.setTimeout(() => $('#globalSearchInput').focus({ preventScroll: true }), 80);
     }, wasMenu ? 90 : 0);
@@ -902,7 +896,6 @@
         if (action === 'memory') { const memory = api.getAllMemories().find((item) => !item.seed || item.updatedAt); if (memory) api.openMemoryById(memory.id); else api.openMemoryEditor(); }
         return;
       }
-      if (event.target.closest('[data-backup-export]')) $('#exportData')?.click();
     });
   }
   function closeReminders() { api.closeDialog($('#remindersLayer'), $('.reminders-dialog')); }
@@ -971,6 +964,12 @@
     let searchTimer = 0;
     const schedule = () => { window.clearTimeout(searchTimer); searchTimer = window.setTimeout(renderSearchResults, 120); };
     $('#globalSearchInput')?.addEventListener('input', schedule);
+    $('#resetSearchFilters').addEventListener('click',()=>{
+      $('#searchTypeFilter').value='all';
+      for(const id of ['searchDateFrom','searchDateTo','searchStatus']) document.getElementById(id).value='';
+      renderSearchResults();
+      $('#searchMore summary').focus();
+    });
     ['searchTypeFilter', 'searchDateFrom', 'searchDateTo', 'searchStatus'].forEach((id) => $(`#${id}`)?.addEventListener('change', renderSearchResults));
     $('#searchResults')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-search-id]');
@@ -990,19 +989,22 @@
     });
   }
 
-  function updateProfileBackupMeta() {
-    const host = $('.profile-utilities');
-    if (!host) return;
-    let note = $('#profileBackupMeta');
-    if (!note) {
-      note = document.createElement('small');
-      note.id = 'profileBackupMeta';
-      host.appendChild(note);
+  const byteLabel=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB';
+  let backupRun=0;
+  async function showBackupInfo(){
+    if($('#appSiteFooter')?.hidden || !$('#backupPhotoInfo'))return;
+    const run=++backupRun;
+    const meta=store.getJSON(BACKUP_META_KEY,null);
+    const last=meta?.lastExportedAt?new Date(meta.lastExportedAt):null;
+    $('#backupLast').textContent=last && Number.isFinite(last.valueOf())
+      ?last.toLocaleString('zh-CN',{dateStyle:'medium',timeStyle:'short',hour12:false})+' · '+byteLabel(meta.lastExportBytes||0)
+      :'还没有导出记录';
+    try{
+      const [ids,size]=await Promise.all([store.listPhotoIds(),store.photoBytes()]);
+      if(run===backupRun)$('#backupPhotoInfo').textContent=ids.length?ids.length+' 张 · '+byteLabel(size):'暂无照片';
+    }catch{
+      if(run===backupRun)$('#backupPhotoInfo').textContent='暂时无法读取';
     }
-    const meta = store.getJSON(BACKUP_META_KEY, null);
-    note.textContent = meta?.lastExportedAt
-      ? `上次导出备份：${new Date(meta.lastExportedAt).toLocaleString('zh-CN')}，约 ${Math.max(1, Math.round((meta.lastExportBytes || 0) / 1024))} KB。`
-      : '这台设备还没有导出过备份。';
   }
 
   const activeRoute = () => window.OURS_APP_SHELL?.currentRoute?.() || 'today';
@@ -1011,7 +1013,7 @@
     if (route === 'plans') renderSchedule();
     if (route === 'life') renderWeeklyMenu();
     if (!$('#remindersLayer')?.hidden) renderReminders();
-    updateProfileBackupMeta();
+    if(route==='us')showBackupInfo();
   }
 
   function refreshLifeData() {
@@ -1037,8 +1039,10 @@
       renderVisibleLifeTools();
     });
     document.addEventListener('ours:route-changed', (event) => renderVisibleLifeTools(event.detail?.route));
-    const profileBody = $('#profileBody');
-    if (profileBody) new MutationObserver(() => window.setTimeout(updateProfileBackupMeta, 0)).observe(profileBody, { childList: true });
+    document.addEventListener('ours:section',e=>{
+      if(e.detail.anchor==='appSiteFooter')queueMicrotask(showBackupInfo);
+    });
+    document.addEventListener('ours:photo-changed',()=>{if(activeRoute()==='us')showBackupInfo()});
     window.setInterval(() => { if (activeRoute() === 'today') renderHomeWeek(); }, 60000);
   }
 
@@ -1046,6 +1050,7 @@
     openEventEditor,
     openSearch,
     events: () => events.slice(),
+    nextEvent, annualDate, dayDiff,
     reminders: collectDerivedReminders,
     renderHomeWeek,
     renderReminders,

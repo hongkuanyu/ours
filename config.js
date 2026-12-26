@@ -1,15 +1,10 @@
 window.OURS_CONFIG = {
-  myName: '宝宝',
-  herName: '宝宝',
-  coupleLabel: '宝宝 × 宝宝',
-  relationshipStart: '2026-10-20',
-  birthday: { month: 11, day: 25, year: 2007 },
-  memories: [
-    { src: 'assets/photo-01.svg', date: '2026.10.24', location: '太湖边', title: '第一个一起看星海的夜晚', text: '我们把一个普通的夜晚，留成了可以回看的地方。' },
-    { src: 'assets/photo-02.svg', date: '2026.09.01', location: '旧街', title: '走了很远，但谁都没喊累', text: '那天没有目的地，只有并肩走路的声音。' },
-    { src: 'assets/photo-03.svg', date: '2026.07.18', location: '窗边', title: '雨落下来的时候', text: '我们在窗边坐了很久，谁都没有急着说话。' },
-    { src: 'assets/photo-04.svg', date: '2026.05.20', location: '家', title: '普通但很好的一天', text: '没有发生什么大事，但我们都记得。' },
-  ],
+  myName: '我',
+  herName: '对方',
+  coupleLabel: '我们',
+  relationshipStart: '',
+  birthday: { month:null, day:null, year:null },
+  memories: [],
   wishes: [
     { id: 'sea', title: '一起去看一次海' },
     { id: 'photos', title: '拍一组只属于我们的照片' },

@@ -182,7 +182,7 @@
 
   function coverPhoto(rows) {
     const photos = rows.filter(m => m.photoId);
-    const pinned = localStorage.getItem(coverKey);
+    const pinned = window.OURS_DEVICE.getItem(coverKey);
     if (pinned === 'shore') return '';
     if (pinned === 'shuffle') return photos[Math.floor(Date.now()/86400000) % photos.length]?.photoId;
     if (photos.some(m => ids(m).includes(pinned))) return pinned;
@@ -195,7 +195,7 @@
     const entry = photo && rows.find(m => ids(m).includes(photo));
     const days = $('#daysNumber').textContent;
     const profile = store.getJSON('ours-profile-v1', {}) || {};
-    const signature = JSON.stringify([photo, entry?.title, entry?.date, rows.slice(0,3), rows.length, profile.myName, profile.herName, days, today()]);
+    const signature = JSON.stringify([photo, entry?.title, entry?.date, rows.slice(0,3), rows.length, rows.reduce((n,r)=>n+ids(r).length,0),profile.heroCaption,profile.favoriteColor,profile.myName, profile.herName,window.OURS_NAMES.role(), days, today()]);
     if (signature === homeSignature) return;
     homeSignature = signature;
     const icon = window.OURS_APP_SHELL.icon;
@@ -204,9 +204,9 @@
     const cover = photo ? image(photo,'我们的封面') : shore;
     replace($('#todayCover'),`<div class="time-cover ${photo ? 'has-cover' : ''}">
       ${cover.replace('loading="lazy"', 'loading="eager"')}
-      <button class="cover-open" ${entry ? `data-story="${esc(entry.id)}"` : 'data-cover-settings'}>
+      <button class="cover-open" ${days==='—'?'data-app-action="profile"':entry ? `data-story="${esc(entry.id)}"` : 'data-cover-settings'}>
         <small>${esc(date)}</small>
-        <strong>在一起 <em>${esc(days)}</em> 天</strong>
+        ${days==='—'?'<strong>设置我们的纪念日 ›</strong>':`<strong>在一起 <em>${esc(days)}</em> 天</strong>`}
         ${entry ? `<span>${esc(entry.title || dateText(entry.date))} ${icon('chevron')}</span>` : ''}
       </button>
       <button class="cover-change" data-cover-settings aria-label="选择首页照片">${icon('memories')}<span>换封面</span></button>
@@ -220,9 +220,10 @@
     const us = portrait;
     if (us) {
       const count = rows.reduce((sum,m) => sum + ids(m).length,0);
-      const names = [profile.myName || window.OURS_CONFIG.myName, profile.herName || window.OURS_CONFIG.herName];
-      replace(us,`${cover}<div class="us-names"><small>在一起的第 ${esc(days)} 天</small>
-        <strong>${esc(names[0])} ${icon('us')} ${esc(names[1])}</strong></div>
+      const names = [window.OURS_NAMES.name('owner'),window.OURS_NAMES.name('member')];
+      replace(us,`${cover}<div class="us-names"><small>${days==='—'?'我们的日子':'在一起的第 '+esc(days)+' 天'}</small>
+        <strong><span>${esc(names[0])}</span> ${icon('us')} <span>${esc(names[1])}</span></strong>
+        ${profile.heroCaption?`<span class="us-caption">${esc(profile.heroCaption)}</span>`:''}</div>
         <button data-portrait-cover aria-label="更换封面">${icon('camera')}</button>
         <button class="us-archive" data-time-all>${rows.length} 条时光　·　${count} 张照片 ${icon('chevron')}</button>`);
     }
@@ -308,7 +309,7 @@
     else html = view==='month' ? month(visible) : group(visible,view==='wall');
     if(view==='wall' && html && !recycle) html=`<div class="time-row"><small>${visible.reduce((n,m)=>n+ids(m).length,0)} 张照片</small><button data-pick>选择</button><button data-pack>全部下载 ↓</button></div>`+html;
     if (!html) html=`<div class="time-blank"><div class="time-print"></div><h3>${filter||year?'没有符合条件的时光':view==='wall'?'把喜欢的照片放在一起':'今天有什么想留下的？'}</h3>
-      <p>${filter||year?'可换一个分类或年份。':'可以只选照片，也可以只写一句话。'}</p><button class="wine-btn" ${filter||year?'data-clear':'data-new'}>${filter||year?'查看全部':'记录第一段时光'}</button></div>`;
+      <p>${filter||year?'可换一个分类或年份。':'可以只选照片，也可以只写一句话。'}</p>${filter||year?'<button class="wine-btn" data-clear>查看全部</button>':''}</div>`;
     if (html !== lastSignature) { replace($('#timeBody'),html); lastSignature=html; }
     store.photoBytes().then(bytes=>{
       $('#timeSpace').textContent=`本机照片占用 ${(bytes/1048576).toFixed(1)} MB`;
@@ -556,7 +557,7 @@
     if ('timeAll' in d) { view='feed'; recycle=false; filter=year=''; return window.OURS_APP_SHELL.navigate('memories'); }
     if ('kitchen' in d) return window.OURS_APP_SHELL.navigate('life');
     if ('coverSettings' in d || 'portraitCover' in d) return chooseCover();
-    if ('cover' in d) { localStorage.setItem(coverKey,d.cover); dialog.close(); homeSignature=''; return render(); }
+    if ('cover' in d) { window.OURS_DEVICE.setItem(coverKey,d.cover); dialog.close(); homeSignature=''; return render(); }
     if ('profile' in d) { dialog.close(); return $('#openProfile').click(); }
     if ('syncLabel' in d) {
       const cloud=window.OURS_CLOUD;

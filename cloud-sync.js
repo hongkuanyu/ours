@@ -35,7 +35,9 @@
     'ours-shopping-v1': '采购清单',
     'ours-todos-v1': '共同待办',
     'ours-preferences-v1': '喜好',
-    'ours-daily-notes-v1': '日记',
+    'ours-daily-notes-v1': '心里话',
+    'ours-supper-last-order-v2':'本次菜单','ours-supper-heart-v2':'爱心',
+    'ours-custom-dishes-v1':'自建菜谱','ours-next-meeting-v1':'见面日期','ours-relationship-log-v1':'共同记录',
     'ours-profile-v1': '双人档案',
     'ours-cooking-v1': '做菜记录',
   };
@@ -153,7 +155,7 @@
 
   function notificationsAllowedForQueue() {
     if (!settings.notificationBaselineReady) return false;
-    return !localStorage.getItem(notifyGuardKey);
+    return !window.OURS_DEVICE.getItem(notifyGuardKey);
   }
 
   function baseUrl(path = '') {
@@ -181,9 +183,11 @@
   }
 
   function persistSession(next) {
-    session = next;
-    if (next) saveLocal(sessionKey, next);
-    else localStorage.removeItem(sessionKey);
+    if(!window.OURS_DEVICE.changeSession(next)) {
+      session=null;
+      throw new Error('正在切换账户…');
+    }
+    session=next;
   }
 
   async function refreshSession() {
@@ -262,15 +266,10 @@
 
   async function signOut() {
     try { if (session?.access_token) await apiFetch('/auth/v1/logout', { method: 'POST' }); } catch {}
-    persistSession(null);
-    applyCouple(null);
+    clearTimeout(syncTimer);
     pair.forget();
-    authEmail = registrationHint = lastError = '';
-    enteringCode = false;
-    checkingAccount = false;
-    statusText = '已退出云端';
-    renderCloudPanel();
-    emitCloudSessionChanged();
+    session=null;
+    window.OURS_DEVICE.changeSession(null);
   }
 
   async function loadCouple() {
@@ -332,7 +331,7 @@
   }
 
   function currentRaw(key) {
-    return localStorage.getItem(key);
+    return window.OURS_DEVICE.getItem(key);
   }
 
   function removeQueueKey(key) {
@@ -369,7 +368,7 @@
 
   // Merge independent moments using their last acknowledged snapshot as the base.
   // Do not pick a winner when both members changed the same field.
-  function mergeRows(base, local, remote, fields = true) {
+  function mergeRows(base, local, remote, fields = true, prefer = '') {
     const valid = rows => Array.isArray(rows) && rows.every(r=>typeof r?.id==='string' && r.id)
       && new Set(rows.map(r=>r.id)).size === rows.length;
     if (![base,local,remote].every(valid)) return null;
@@ -383,17 +382,31 @@
       if (equal(a,b) || equal(b,old)) value=a;
       else if (equal(a,old)) value=b;
       else {
-        if (!fields || !a || !b || !old || a.deleted || b.deleted) return null;
+        if (!fields || !a || !b || !old || a.deleted || b.deleted) {
+          if(!prefer)return null;
+          const selected=prefer==='local'?a:b;
+          if(selected)result.push(selected);
+          continue;
+        }
         value={};
         for (const k of new Set([...Object.keys(a),...Object.keys(b)])) {
           if (k==='__proto__') return null;
           if (equal(a[k],b[k]) || equal(old[k],b[k])) value[k]=a[k];
           else if (equal(old[k],a[k])) value[k]=b[k];
           else if (k==='updatedAt') value[k]=[a[k],b[k]].sort().pop();
+          else if(k==='interest' && a[k] && b[k]){
+            value[k]={...old[k]};
+            for(const role of ['owner','member']){
+              const x=a[k][role],y=b[k][role],z=old[k]?.[role];
+              if(x!==y && x!==z && y!==z && !prefer)return null;
+              value[k][role]=x===z?y:y===z?x:prefer==='local'?x:y;
+            }
+          }
           else if (k==='comments') {
-            value[k]=mergeRows(old[k]||[],a[k],b[k],false);
+            value[k]=mergeRows(old[k]||[],a[k],b[k],false,prefer);
             if (!value[k]) return null;
-          } else return null;
+          } else if(prefer) value[k]=prefer==='local'?a[k]:b[k];
+          else return null;
         }
       }
       if (value) result.push(value);
@@ -401,16 +414,22 @@
     return result;
   }
 
-  function mergeTime(item,row) {
-    if (item.key !== 'ours-memories-v1') return false;
+  const rowLists=new Set(['ours-memories-v1','ours-daily-notes-v1','ours-todos-v1','ours-events-v1',
+    'ours-supper-wishes-v2','ours-preferences-v1','ours-custom-dishes-v1','ours-shopping-v1','ours-relationship-log-v1']);
+  function mergeRecord(item,row,prefer='') {
+    const hearts=item.key==='ours-supper-heart-v2';
+    const profile=item.key==='ours-profile-v1';
+    if (!hearts && !profile && !rowLists.has(item.key)) return false;
     const meta=getMeta(item.key);
     if (meta.version && !meta.raw) return false;
     const local=JSON.parse(currentRaw(item.key)||'[]');
-    const merged=mergeRows(JSON.parse(meta.raw||'[]'),local,row.payload);
+    const merged=profile?window.OURS_PROFILE.merge(JSON.parse(meta.raw||'{}'),local,row.payload,prefer)
+      :hearts?window.OURS_HEARTS.merge(local,row.payload)
+      :mergeRows(JSON.parse(meta.raw||'[]'),local,row.payload,true,prefer);
     if (!merged) return false;
     const same=canonical(merged)===canonical(row.payload);
     const raw=JSON.stringify(same?row.payload:merged);
-    if(!store.setJSON(item.key, JSON.parse(raw))) throw new Error('空间不足，未合并时光。');
+    if(!store.setJSON(item.key, JSON.parse(raw))) throw new Error('空间不足，未合并记录。');
     removeQueueKey(item.key);
     setMeta(item.key,row.version,JSON.stringify(row.payload));
     if (!same) enqueueLocalChange(item.key);
@@ -437,7 +456,13 @@
         // A second edit may have arrived while this request was in flight.
         enqueueLocalChange(item.key);
       } else if (row?.status === 'conflict') {
-        if (mergeTime(item,row)) continue;
+        if(!getMeta(item.key).version && untouchedSeed(item.key,JSON.parse(currentRaw(item.key)||'null'))){
+          applyRemoteRecord(item.key,row.payload,row.version);
+          removeQueueKey(item.key);
+          remoteAppliedThisSync=true;
+          continue;
+        }
+        if (mergeRecord(item,row)) continue;
         conflicts[item.key] = {
           key: item.key,
           local: item.payload,
@@ -506,7 +531,7 @@
         return;
       }
       if (localChanged && Number(row.version) > meta.version) {
-        if (!conflicts[row.record_key] && mergeTime({key:row.record_key},row)) return;
+        if (!conflicts[row.record_key] && mergeRecord({key:row.record_key},row)) return;
         conflicts[row.record_key] = {
           key: row.record_key,
           local: JSON.parse(localRaw),
@@ -589,6 +614,30 @@
     if (missing) throw new Error('有 ' + missing + ' 张照片在本机和云端均未找到，请从另一台设备同步。');
   }
 
+  // Read version numbers only. No photos or private text are fetched by the idle check.
+  let probing=false, nextProbe=0, misses=0;
+  async function probePartner(){
+    if (document.hidden || busy || syncing || probing || !navigator.onLine || Date.now()<nextProbe ||
+        !session?.access_token || !joined() || !settings.syncEnabled || !settings.autoSync) return;
+    probing=true;
+    const scope=couple.id;
+    try{
+      const versions=await apiFetch('/rest/v1/rpc/ours_list_records?select=record_key,version',{
+        method:'POST',body:JSON.stringify({p_couple_id:scope})
+      });
+      if(scope!==couple?.id || document.hidden || busy || syncing || !settings.autoSync || !settings.syncEnabled)return;
+      if(!Array.isArray(versions))throw Error('无法读取更新状态');
+      const changed=versions.some(r=>localRecordKeys.includes(r.record_key) &&
+        Number(r.version)>Math.max(getMeta(r.record_key).version,conflicts[r.record_key]?.remoteVersion||0));
+      misses=0;
+      if(changed || queue.length)await syncNow();
+    }catch{
+      misses=Math.min(4,misses+1);
+      nextProbe=Date.now()+5000*2**misses;
+    }finally{probing=false}
+  }
+  window.setInterval(probePartner,5000);
+
   function reportSync(detail='') {
     document.dispatchEvent(new CustomEvent('ours:sync-progress',{detail}));
   }
@@ -623,6 +672,7 @@
       scanLocalChanges();
       await flushQueue();
       await pullRecords();
+      if(queue.length)await flushQueue(false);
       await syncPhotos();
       if (!navigator.onLine || !session?.access_token || !settings.syncEnabled) throw new Error('同步已中断，请重试。');
       if (queue.length || Object.keys(conflicts).length) {
@@ -638,13 +688,14 @@
         settings.notificationBaselineReady = true;
         saveLocal(settingsKey, settings);
       }
-      if (localStorage.getItem(notifyGuardKey)) localStorage.removeItem(notifyGuardKey);
+      if (window.OURS_DEVICE.getItem(notifyGuardKey)) window.OURS_DEVICE.removeItem(notifyGuardKey);
       statusText = '已同步';
     } catch (error) {
       lastError = userFacingCloudError(error);
       statusText = '同步失败';
     } finally {
       syncing = false;
+      reportSync();
       if (remoteAppliedThisSync) document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'cloud' } }));
       renderCloudPanel();
     }
@@ -655,8 +706,16 @@
     const conflict = conflicts[key];
     if (!conflict) return;
     delete conflicts[key];
-    if (choice === 'remote') {
-      applyRemoteRecord(key, conflict.remote, conflict.remoteVersion);
+    let combined;
+    try {
+      combined=mergeRecord({key},{payload:conflict.remote,version:conflict.remoteVersion},choice);
+      if(!combined && choice==='remote')applyRemoteRecord(key, conflict.remote, conflict.remoteVersion);
+    } catch(error) {
+      conflicts[key]=conflict;
+      throw error;
+    }
+    if (combined || choice === 'remote') {
+      document.dispatchEvent(new CustomEvent('ours:data-changed',{detail:{source:'cloud'}}));
     } else {
       setMeta(key, conflict.remoteVersion, '');
       enqueueLocalChange(key, { force: true });
@@ -676,9 +735,25 @@
     if (!items.length) return '<p class="cloud-empty">没有待处理冲突。</p>';
     return `<div class="cloud-conflict-list">${items.map((item) => {
       const label = recordLabels[item.key] || item.key;
-      const localPreview = JSON.stringify(item.local).slice(0, 160);
-      const remotePreview = JSON.stringify(item.remote).slice(0, 160);
-      return `<article class="cloud-conflict"><div><strong>${escapeHTML(label)}</strong><small>两端都修改了同一部分</small></div><p>本机：${escapeHTML(localPreview)}</p><p>云端：${escapeHTML(remotePreview)}</p><div><button type="button" data-cloud-resolve="local" data-cloud-key="${escapeHTML(item.key)}">保留本机</button><button type="button" data-cloud-resolve="remote" data-cloud-key="${escapeHTML(item.key)}">使用云端</button></div></article>`;
+      const describe=v=>!v?'已移除':typeof v==='string'?v:
+        [v.title||v.name||v.myName||v.items?.map(x=>x.name).join('、'),v.text||v.note||v.notes||v.herName,v.date||v.relationshipStart,v.status].filter(Boolean).join(' · ')||'设置内容已变更';
+      const before=JSON.parse(getMeta(item.key).raw||'null');
+      const local=store.getJSON(item.key,item.local);
+      const rows=rowLists.has(item.key)&&Array.isArray(local)&&Array.isArray(item.remote);
+      let pairs=[[local,item.remote]];
+      if(rows){
+        const ids=new Set([...local,...item.remote].map(v=>v.id));
+        pairs=[...ids].map(id=>[local.find(v=>v.id===id),item.remote.find(v=>v.id===id),before?.find?.(v=>v.id===id)])
+          .filter(([a,b,old])=>canonical(a)!==canonical(b)&&canonical(a)!==canonical(old)&&canonical(b)!==canonical(old));
+      }
+      if(item.key==='ours-profile-v1' && local && item.remote){
+        const profileSummary=p=>[p.myName,p.herName,p.relationshipStart,...window.OURS_PROFILE.birthdays(p).map(b=>
+          b.title+' '+[b.year,b.month,b.day].filter(Boolean).join('/')),p.heroCaption,p.favoriteColor,
+          p.photoId?'已设封面':'默认封面'].filter(Boolean).join(' · ');
+        pairs=[[profileSummary(local),profileSummary(item.remote)]];
+      }
+      const details=pairs.map(([a,b])=>`<div class="compare-values"><p>这台设备　${escapeHTML(describe(a))}</p><p>双人空间　${escapeHTML(describe(b))}</p></div>`).join('');
+      return `<article class="cloud-conflict"><strong>${escapeHTML(label)}</strong><small>双方修改了同一处，请选择要保留的版本。</small>${details}<div><button type="button" data-cloud-resolve="local" data-cloud-key="${escapeHTML(item.key)}">保留本机修改</button><button type="button" data-cloud-resolve="remote" data-cloud-key="${escapeHTML(item.key)}">采用云端修改</button></div></article>`;
     }).join('')}</div>`;
   }
 
@@ -686,7 +761,7 @@
 
   function accountLine() {
     return `<div class="cloud-account"><span>${escapeHTML(session.user?.email || '已登录')}</span>
-      <button type="button" data-cloud-action="logout">退出</button></div>`;
+      <button type="button" data-cloud-action="logout">退出登录</button></div><small class="device-note">退出后隐藏此账号的记录与照片。再次登录同一账号即可在本机继续使用。</small>`;
   }
 
   function authForm(incoming) {
@@ -740,16 +815,17 @@
         <label class="cloud-toggle"><input id="cloudAutoSync" type="checkbox" ${settings.autoSync !== false ? 'checked' : ''}> 自动同步</label>
         <button type="button" data-cloud-action="disable-sync">暂停同步</button></div>`
       : `<div class="cloud-consent"><small>${consent}</small><button class="primary-button" type="button" data-cloud-action="enable-sync">确认并开启双向同步</button></div>`;
+    const displayName=(label,name)=>label===name?label:label+' · '+escapeHTML(name);
     return `${invitationCard()}
+      ${Object.keys(conflicts).length ? `<div class="cloud-conflicts"><h3>选择要保留的记录</h3>${renderConflicts()}</div>` : ''}
       <div class="pair-log">
         <div><strong>${escapeHTML(couple.name)}</strong><button type="button" data-cloud-action="refresh-pair">刷新状态</button></div>
-        <div><span>我 · ${escapeHTML(window.OURS_NAMES.self(couple.role))}</span><span>最近同步　${pair.timeLabel(pairStatus?.my_last_sync_at || syncMeta.lastSyncAt)}</span></div>
-        <div><span>对方 · ${escapeHTML(window.OURS_NAMES.other(couple.role))}</span><span id="partnerSync">${partnerState}${joined() ? '　' + (pairStatus.partner_last_sync_at ? '最近同步 ' + pair.timeLabel(pairStatus.partner_last_sync_at) : '尚未同步') : ''}</span></div>
+        <div><span>${displayName('我',window.OURS_NAMES.self(couple.role))}</span><span>最近同步　${pair.timeLabel(pairStatus?.my_last_sync_at || syncMeta.lastSyncAt)}</span></div>
+        <div><span>${displayName('对方',window.OURS_NAMES.other(couple.role))}</span><span id="partnerSync">${partnerState}${joined() ? '　' + (pairStatus.partner_last_sync_at ? '最近同步 ' + new Date(pairStatus.partner_last_sync_at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '尚未同步') : ''}</span></div>
       </div>
       <div class="cloud-actions"><button class="primary-button" type="button" data-cloud-action="open-life">${chef ? '看今天的菜' : '去选菜'}</button></div>
       ${syncActions}
       ${queue.length ? `<small>还有 ${queue.length} 项待上传</small>` : ''}
-      ${Object.keys(conflicts).length ? `<div class="cloud-conflicts"><h3>选择要保留的记录</h3>${renderConflicts()}</div>` : ''}
       ${accountLine()}`;
   }
 
@@ -761,10 +837,22 @@
     const active = logged && couple?.id && (!couple.userId || couple.userId === session.user.id);
     const incoming = pair.pending();
     const badge = $('#cloudStatusBadge');
+    const review=Object.keys(conflicts).length;
+    const syncLabel=!logged?'未登录 · 仅存本机':!active?'尚未连接双人空间':
+      !settings.syncEnabled?'同步已暂停':review?review+' 项修改待确认':
+      !navigator.onLine?'离线 · 修改已存本机':syncing?'正在同步…':lastError?'同步未完成，查看详情':
+      pairError||lookupFailed?'连接状态待确认':
+      queue.length?queue.length+' 项待上传':!settings.autoSync?'手动同步':syncMeta.lastSyncAt?'已同步到双人空间':'等待首次同步';
+    document.dispatchEvent(new CustomEvent('ours:sync-state',{detail:{
+      label:syncLabel, paired:joined(), active:Boolean(active && logged), review:!!(review||lastError),
+      pending:!!(!joined()||pairError||lookupFailed||queue.length||syncing||!navigator.onLine||!settings.syncEnabled||!settings.autoSync||!syncMeta.lastSyncAt),
+      partner:pairStatus?.partner_last_sync_at?new Date(pairStatus.partner_last_sync_at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):''
+    }}));
     badge.textContent = !cloudEnabled ? '本地模式' : !logged ? '未登录' : checkingAccount ? '正在确认'
       : lookupFailed ? '待确认' : !active ? '待配对' : pairError || !navigator.onLine ? '状态待刷新'
       : joined() ? '已配对' : pairStatus ? '等待对方加入' : '正在确认';
-    badge.dataset.state = joined() && !pairError && navigator.onLine ? 'connected' : 'local';
+    if(logged && active && review) badge.textContent='有修改待确认';
+    badge.dataset.state = joined() && !pairError && !review && navigator.onLine ? 'connected' : 'local';
     pair.updateViews(active ? couple.role : '', pairStatus ? joined() : null, logged, incoming);
     const authState = `auth-${signupMode}-${Boolean(incoming)}`;
     let notice = '';
@@ -921,6 +1009,7 @@
     renderCloudPanel();
     if (event.detail?.source === 'cloud' || !session?.access_token || !couple?.id || !settings.syncEnabled || applyingRemote) return;
     scanLocalChanges();
+    renderCloudPanel();
     scheduleSync();
   });
   function resume() {

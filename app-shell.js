@@ -4,7 +4,7 @@
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const escapeHTML = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
-  const pairLabel = [window.OURS_CONFIG?.myName, window.OURS_CONFIG?.herName].filter(Boolean).join(' × ') || '宝宝 × 宝宝';
+  const pairLabel = [window.OURS_CONFIG?.myName, window.OURS_CONFIG?.herName].filter(Boolean).join(' × ') || '我们';
 
   const ROUTES = {
     today: {
@@ -53,6 +53,9 @@
     bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.7 9.7a5.3 5.3 0 0 1 10.6 0c0 6 2.1 6.4 2.1 7.6H4.6c0-1.2 2.1-1.6 2.1-7.6Z"/><path d="M9.6 19.1a2.8 2.8 0 0 0 4.8 0M12 3.1V2"/></svg>',
     settings: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.1 13.4a7.8 7.8 0 0 0 0-2.8l1.5-1.1-1.8-3.1-1.8.7a8 8 0 0 0-2.4-1.4L14.3 3h-4.6l-.3 2.7a8 8 0 0 0-2.4 1.4l-1.8-.7-1.8 3.1 1.5 1.1a7.8 7.8 0 0 0 0 2.8L3.4 14.5l1.8 3.1 1.8-.7a8 8 0 0 0 2.4 1.4l.3 2.7h4.6l.3-2.7a8 8 0 0 0 2.4-1.4l1.8.7 1.8-3.1-1.5-1.1Z"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
+    gift: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v9h14v-9M12 8v13M12 8C2 9 5 0 9 4q2 1 3 4c10 1 7-8 3-4q-2 1-3 4"/></svg>',
+    pair: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-5-2 2-2a5 5 0 1 1 7 7l-2 2m-3 3-2 2a5 5 0 1 1-7-7l2-2"/></svg>',
+    backup: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/></svg>',
     plusCircle: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 8v8M8 12h8"/></svg>',
   };
 
@@ -411,7 +414,7 @@
       return;
     }
     if (location.hash !== nextHash) {
-      if (replace) history.replaceState(null, '', nextHash);
+      if (replace || history.state?.oursLayer) history.replaceState(null, '', nextHash);
       else history.pushState(null, '', nextHash);
     }
     renderRoute({ focus, animate: true });
@@ -610,7 +613,42 @@
   }).catch(() => {});
 
 
-  function onHistoryChange() {
+  // A single temporary history entry protects the underlying route. Keep using
+  // each editor's own cancel path, including its unsaved-changes confirmation.
+  const layerStack=[];
+  let retiring=false;
+  function syncLayers(){
+    const active=$$('dialog[open],.drawer-layer.is-open,.modal-layer.is-open,.notification-layer.is-open,.install-layer.is-open,.app-quick-layer.is-open');
+    for(let i=layerStack.length-1;i>=0;i--)if(!active.includes(layerStack[i]))layerStack.splice(i,1);
+    for(const el of active)if(!layerStack.includes(el))layerStack.push(el);
+    if(retiring)return;
+    if(layerStack.length && !history.state?.oursLayer) {
+      history.pushState({oursLayer:true},'',location.href);
+    } else if(!layerStack.length && history.state?.oursLayer){
+      retiring=true;
+      history.back();
+    }
+  }
+  const watchLayers=new MutationObserver(syncLayers);
+  for(const layer of $$('dialog,.drawer-layer,.modal-layer,.notification-layer,.install-layer,.app-quick-layer')){
+    watchLayers.observe(layer,{attributes:true,attributeFilter:['class','open']});
+  }
+  document.addEventListener('DOMContentLoaded',()=>{
+    for(const layer of $$('.notification-layer'))watchLayers.observe(layer,{attributes:true,attributeFilter:['class']});
+  });
+  function onHistoryChange(event) {
+    if(event.type==='popstate'){
+      if(retiring){retiring=false;syncLayers();return}
+      const top=layerStack.at(-1);
+      if(top && !history.state?.oursLayer && location.hash===canonicalHash(currentRoute,currentAnchor)){
+        if(top.tagName==='DIALOG'){
+          if(top.dispatchEvent(new Event('cancel',{cancelable:true})))top.close();
+        }else top.querySelector('button[class*="backdrop"],.close-button')?.click();
+        syncLayers();
+        return;
+      }
+      if(!top && history.state?.oursLayer)history.replaceState(null,'',location.href);
+    }
     if (location.hash !== canonicalHash(currentRoute, currentAnchor)) renderRoute();
   }
   window.addEventListener('popstate', onHistoryChange);

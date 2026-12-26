@@ -12,6 +12,7 @@ const script=scriptPaths.filter(p=>!skip.has(p)).map(p=>read(p==='cloud-sync.js'
 const localAdapter=`
 const previewKey=k=>'ours-preview:'+(['ours-diary-drafts-v1','ours-supper-cart-v2','ours-gifts-v1'].includes(k)?'owner:':'')+k;
 const previewStore={getItem:k=>window.localStorage.getItem(previewKey(k)),setItem:(k,v)=>window.localStorage.setItem(previewKey(k),v),removeItem:k=>window.localStorage.removeItem(previewKey(k))};
+window.OURS_PREVIEW_STORAGE={...previewStore,keyFor:previewKey,dbName:'ours-local-media'};
 const voidServiceWorker=undefined;
 `;
 const js=(await transform(localAdapter+script.replace(/\blocalStorage\./g,'previewStore.'),{loader:'js',charset:'utf8',minify:true,target:'es2020'})).code;

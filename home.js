@@ -14,22 +14,45 @@
   basics.id='ourThings';
   const details = [
     ['preferenceShelf','us','彼此的喜好','喜欢和不喜欢的事'],
-    ['giftShelf','plusCircle','礼物与惊喜','仅存本机'],
-    ['cloudSync','settings','双人空间','登录与同步'],
-    ['appSiteFooter','memories','备份与安装','导入、导出与更新']
+    ['giftShelf','gift','礼物与惊喜','仅存本机'],
+    ['cloudSync','pair','双人空间','登录与同步'],
+    ['appSiteFooter','backup','备份与安装','导入、导出与更新']
   ];
   basics.innerHTML='<div id="ourDates"></div><div class="home-links">'+details.map(([id,icon,title,desc])=>
     '<a href="#/us/'+id+'">'+shell.icon(icon)+'<strong>'+title+'</strong><small id="hint-'+id+'">'+desc+'</small>'+shell.icon('chevron')+'</a>').join('')+'</div>';
   home.after(basics);
-  basics.append($('#heartButton'));
+  const heart=$('#heartButton');
+  heart.insertAdjacentHTML('afterbegin',shell.icon('us'));
+  heart.setAttribute('aria-label','送一颗爱心');
+  heart.setAttribute('aria-describedby','heartCount');
+  basics.prepend(heart);
   const review=$('#openYearReview');
   review.textContent='年度回顾';
   home.querySelector('.app-page-intro-actions').append(review);
   const backup=$('#appSiteFooter');
-  backup.prepend($('#backupNudge'));
+  backup.prepend(backup.querySelector('.backup-actions'));
   backup.append(home.querySelector('[data-app-action="check-update"]'));
   const overview=$('#todayWeekGrid');
   overview.setAttribute('aria-label','今天的安排');
+  const syncLine=document.createElement('button');
+  syncLine.className='sync-line';
+  syncLine.type='button';
+  syncLine.dataset.appAction='cloud';
+  syncLine.hidden=true;
+  $('#todayWeek').before(syncLine);
+  function syncState(info){
+    syncLine.hidden=!info.active;
+    if(info.active){
+      syncLine.dataset.status=info.review?'review':info.pending?'pending':'ok';
+      const title=document.createElement('span'),time=document.createElement('small');
+      title.textContent=info.label;
+      time.textContent=info.partner?'对方上次同步 '+info.partner:info.paired?'对方尚未同步':'等待对方加入';
+      syncLine.replaceChildren(title,time);
+    }
+    const foot=$('.app-sidebar-foot small');
+    if(foot)foot.textContent=info.label;
+  }
+  document.addEventListener('ours:sync-state',e=>syncState(e.detail));
   const panels={};
   for(const [route,items] of Object.entries(pages)){
     const nav=document.createElement('nav');
@@ -50,18 +73,48 @@
     const badge=$('#cloudStatusBadge')?.textContent;
     $('#hint-cloudSync').textContent=badge || '登录与同步';
     const foot=$('.app-sidebar-foot small');
-    if(foot) foot.textContent=window.OURS_CLOUD?.getAuth()?.syncEnabled?'双人空间 · '+badge:'当前保存在本机';
+    if(foot && !window.OURS_CLOUD?.getAuth()?.authenticated)foot.textContent='当前保存在本机';
     const pair=$('.app-sidebar-foot strong');
     if(pair)pair.textContent=window.OURS_NAMES.self()+' × '+window.OURS_NAMES.other();
     const data=window.OURS_STORE.getJSON('ours-profile-v1',{}) || {};
-    $('#ourDates').replaceChildren();
-    for(const [text,value] of [['在一起的日子',data.relationshipStart],[window.OURS_NAMES.name('member')+'的生日',data.birthdayMonth && data.birthdayDay?data.birthdayMonth+' 月 '+data.birthdayDay+' 日':'']]){
-      if(!value)continue;
+    const prefs=window.OURS_STORE.getJSON('ours-preferences-v1',[]);
+    const gifts=window.OURS_STORE.getJSON('ours-gifts-v1',[]);
+    $('#hint-preferenceShelf').textContent=prefs?.length ? prefs.length+' 条记录':'添加喜好';
+    const activeGifts=Array.isArray(gifts)?gifts.filter(g=>g.status!=='given').length:0;
+    $('#hint-giftShelf').textContent=activeGifts?activeGifts+' 件 · 仅本机':'仅本机';
+    const tint=/^#[0-9a-f]{6}$/i.test(data.favoriteColor)?data.favoriteColor:'#9f4856';
+    document.documentElement.style.setProperty('--heart-tint',tint);
+    const tools=window.OURS_LIFE_TOOLS;
+    if(!tools)return;
+    const dates=window.OURS_PROFILE.birthdays(data);
+    if(data.relationshipStart){
+      const [,month,day]=data.relationshipStart.split('-').map(Number);
+      if(month&&day)dates.push({month,day,title:'在一起纪念日'});
+    }
+    const list=$('#ourDates');
+    list.replaceChildren();
+    for(const d of dates)d.left=tools.dayDiff(tools.annualDate(d.month,d.day),new Date());
+    for(const d of dates.sort((a,b)=>a.left-b.left)){
       const b=document.createElement('button');
       b.dataset.appAction='profile';
-      const s=document.createElement('small');s.textContent=text;
-      b.append(s,document.createTextNode(String(value)));
-      $('#ourDates').append(b);
+      const name=document.createElement('span'),date=document.createElement('small'),count=document.createElement('strong');
+      name.textContent=d.title;
+      date.textContent=d.month+' 月 '+d.day+' 日';
+      count.textContent=d.left===0?'今天':d.left===1?'明天':'还有 '+d.left+' 天';
+      b.append(name,date,count);
+      list.append(b);
+    }
+    const meeting=tools.nextEvent();
+    if(meeting){
+      const b=document.createElement('button');
+      const name=document.createElement('span'),date=document.createElement('small'),link=document.createElement('strong');
+      name.textContent='下次见面';
+      date.textContent=meeting.title;
+      const [,month,day]=meeting.date.split('-').map(Number);
+      link.textContent=month+' 月 '+day+' 日 ›';
+      b.append(name,date,link);
+      b.addEventListener('click',()=>tools.openEventEditor(meeting.id));
+      list.prepend(b);
     }
   }
   function show({route,anchor}){

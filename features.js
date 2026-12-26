@@ -85,6 +85,7 @@
   function updateRelationshipExtras() {
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if(!config.relationshipStart) return;
     const start = parseDate(config.relationshipStart);
     const days = Math.max(1, dayDiff(today, start) + 1);
     let anniversary = new Date(today.getFullYear(), start.getMonth(), start.getDate());
@@ -151,7 +152,7 @@
     });
     $('#clearMeeting').addEventListener('click', () => {
       nextMeeting = null;
-      localStorage.removeItem('ours-next-meeting-v1');
+      window.OURS_DEVICE.removeItem('ours-next-meeting-v1');
       renderNextMeeting();
       closeDialog($('#meetingLayer'), $('.mini-dialog'));
       toast('见面日期已清除。');
@@ -202,7 +203,7 @@
     const sorted = [...dailyNotes].sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
     $('#dailyNotesCount').textContent = String(sorted.length);
     list.innerHTML = sorted.length ? sorted.map((note) => `
-      <article class="daily-note-item" data-note-id="${escapeHTML(note.id)}">
+      <article class="daily-note-item" data-mine="${note.by===window.OURS_NAMES.role()}" data-note-id="${escapeHTML(note.id)}">
         <time datetime="${escapeHTML(note.date)}">${escapeHTML(note.date)}　${['owner','member'].includes(note.by)?escapeHTML(window.OURS_NAMES.name(note.by)):''}</time>
         ${note.replyTo?`<blockquote>${escapeHTML(dailyNotes.find(n=>n.id===note.replyTo)?.text?.slice(0,55)||'原留言已移除')}</blockquote>`:''}
         <p>${escapeHTML(note.text)}</p>
@@ -286,7 +287,6 @@
       if (status) status.textContent = existing ? '心里话已更新。' : '心里话已保存。';
       renderDailyNotes();
       document.dispatchEvent(new CustomEvent('ours:data-changed'));
-      toast(existing ? '心里话已更新。' : '心里话已保存。');
       if (!existing) sparkle(window.innerWidth - 80, window.innerHeight - 100);
     });
     $('#dailyNotesList').addEventListener('click', (event) => {
@@ -921,11 +921,17 @@
   }
   function bindBackup() {
     $('#openDataMenu')?.addEventListener('click', () => $('.backup-actions')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' }));
+    const busy=(message='')=>{
+      $('#exportData').disabled=$('#importData').disabled=Boolean(message);
+      $('#backupProgress').textContent=message;
+      $('#backupProgress').hidden=!message;
+    };
     $('#exportData').addEventListener('click', async () => {
       try {
-        const {blob,count:photoCount} = await store.archive(null,(i,n)=>toast(`正在打包照片 ${i}/${n}`));
+        busy('正在整理本机记录…');
+        const {blob,count:photoCount} = await store.archive(null,(i,n)=>busy(`正在打包照片 ${i}/${n}`));
         const sizeLabel = blob.size >= 1024 * 1024 ? `${(blob.size / 1024 / 1024).toFixed(2)} MB` : `${Math.max(1, Math.ceil(blob.size / 1024))} KB`;
-        if (!window.confirm(`将导出 本地记录和 ${photoCount} 张照片，约 ${sizeLabel}。备份含私人内容，请只保存在可信设备。继续吗？`)) return;
+        if (!window.confirm(`将导出本地记录和 ${photoCount} 张照片，约 ${sizeLabel}。备份含私人内容，请只保存在可信设备。继续吗？`)) return;
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -937,7 +943,7 @@
         toast('备份文件已经准备好。');
       } catch (error) {
         toast(error.message||'导出失败，请稍后再试。');
-      }
+      } finally { busy(); }
     });
     $('#importData').addEventListener('click', () => $('#importDataFile').click());
     $('#importDataFile').addEventListener('change', async (event) => {
@@ -945,11 +951,13 @@
       if (!file) return;
       try {
         if (!window.confirm('恢复将替换本机记录和照片。请先保存当前备份，确认继续吗？')) return;
+        busy('正在恢复记录和照片…');
         await store.restoreFile(file);
-        localStorage.setItem('ours-cloud-notify-guard-v1', '1');
+        window.OURS_DEVICE.setItem('ours-cloud-notify-guard-v1', '1');
         toast('备份已导入，正在重新打开。');
         window.setTimeout(() => location.reload(), 700);
       } catch (error) {
+        busy();
         toast(error.message || '这个备份文件无法读取。');
       } finally {
         event.target.value = '';

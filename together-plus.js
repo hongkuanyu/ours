@@ -573,7 +573,7 @@
     });
     const filtered = preferences.filter((item) => preferenceFilter === 'all' || preferenceFilter === item.person).sort((a, b) => `${a.category}${b.updatedAt}`.localeCompare(`${b.category}${a.updatedAt}`));
     if (!filtered.length) {
-      list.innerHTML = '<div class="plus-empty"><strong>还没有偏好记录</strong><p>对方随口说过的不喜欢，也值得认真记住。</p></div>';
+      list.innerHTML = '<div class="plus-empty"><strong>还没有偏好记录</strong><p>试试写下口味、香气或生活习惯。</p></div>';
       return;
     }
     list.innerHTML = filtered.map((item) => `<article class="plus-preference-card type-${item.type}" data-preference-id="${escapeHTML(item.id)}">
@@ -588,7 +588,7 @@
     $('#preferenceWriter').open=Boolean(item);
     if(item) $('#preferenceWriter').scrollIntoView({block:'start'});
     editingPreferenceId = item?.id || '';
-    $('#preferencePerson').value = item?.person || 'her';
+    $('#preferencePerson').value = item?.person || (window.OURS_NAMES.role()==='member'?'me':'her');
     $('#preferenceType').value = item?.type || 'like';
     $('#preferenceCategory').value = item?.category || '食物';
     $('#preferenceTitle').value = item?.title || '';
@@ -667,7 +667,7 @@
     section.innerHTML = `
       <header class="app-module-heading">
         <div><span>Little things we remember</span><h2>我们的喜好</h2></div>
-        <small>把随口说过的小事记下来，不必每次都重新问。</small>
+        <small>记录彼此喜欢和不喜欢的事。</small>
       </header>
       <details class="write-panel" id="preferenceWriter"><summary>＋ 添加喜好</summary><form class="plus-form preference-form" id="preferenceForm">
         <div class="plus-form-grid preference-form-grid">
@@ -682,12 +682,17 @@
       <div class="plus-toolbar" role="group" aria-label="喜好筛选"><button type="button" data-preference-filter="all" class="is-active">全部</button><button type="button" data-preference-filter="her">对方的</button><button type="button" data-preference-filter="me">我的</button></div>
       <div class="plus-preference-grid" id="preferenceList"></div>
       <div class="plus-decision">
-        <div><span>Gift compass</span><h3>不知道送什么时，先从这里开始。</h3><p id="giftDecisionResult">把礼物灵感和对方喜欢的事放在一起，会更容易找到方向。</p></div>
-        <button type="button" id="giftDecisionButton">帮我找一个方向</button>
+        <div><h3>挑一份礼物</h3><p id="giftDecisionResult">把礼物灵感和对方喜欢的事放在一起，会更容易找到方向。</p></div>
+        <button type="button" id="giftDecisionButton">帮我挑选</button>
       </div>`;
     const giftSection = $('#giftShelf', lifeView);
     if (giftSection) giftSection.insertAdjacentElement('afterend', section);
     else lifeView.appendChild(section);
+    $('#preferenceWriter').addEventListener('toggle',()=>{
+      if($('#preferenceWriter').open && !editingPreferenceId && !$('#preferenceTitle').value){
+        $('#preferencePerson').value=preferenceFilter==='all'?(window.OURS_NAMES.role()==='member'?'me':'her'):preferenceFilter;
+      }
+    });
     $('#preferenceForm').addEventListener('submit', savePreferenceForm);
     $('#preferenceCancelEdit').addEventListener('click', () => fillPreferenceForm());
     $('#giftDecisionButton').addEventListener('click', drawGiftDecision);

@@ -202,7 +202,7 @@
       <button class="notification-backdrop" id="notificationBackdrop" type="button" aria-label="关闭通知中心"></button>
       <section class="notification-panel" role="dialog" aria-modal="true" aria-labelledby="notificationTitle">
         <header class="notification-head">
-          <div><span>Together, in real time</span><h2 id="notificationTitle">双人动态</h2><small id="notificationUnreadSummary">全部已读</small></div>
+          <div><span></span><h2 id="notificationTitle">双人动态</h2><small id="notificationUnreadSummary">全部已读</small></div>
           <button class="notification-close" id="notificationClose" type="button" aria-label="关闭通知中心">×</button>
         </header>
         <div class="notification-toolbar">
@@ -222,7 +222,7 @@
       <button class="notification-backdrop" id="notificationSettingsBackdrop" type="button" aria-label="关闭通知设置"></button>
       <section class="notification-panel notification-settings-panel" role="dialog" aria-modal="true" aria-labelledby="notificationSettingsTitle">
         <header class="notification-head">
-          <div><span>Quietly connected</span><h2 id="notificationSettingsTitle">通知与提醒</h2><small>只有你能看到这份设备设置</small></div>
+          <div><span></span><h2 id="notificationSettingsTitle">通知与提醒</h2><small>只有你能看到这份设备设置</small></div>
           <button class="notification-close" id="notificationSettingsClose" type="button" aria-label="关闭通知设置">×</button>
         </header>
         <div class="notification-settings-body" id="notificationSettingsBody"></div>
@@ -804,7 +804,7 @@
     injectProfileNotificationEntry();
     if (!authState().authenticated) {
       notifications = [];
-      localStorage.removeItem(CACHE_KEY);
+      window.OURS_DEVICE.removeItem(CACHE_KEY);
       updateBadge();
       renderNotifications();
       navigator.serviceWorker?.ready?.then((registration) => registration.pushManager?.getSubscription?.())

@@ -140,9 +140,9 @@
       </div>
       <div class="app-page-intro-actions">
       ${action}
-      <button type="button" data-app-action="order" class="${action || chef?'':'is-primary'}">点菜单</button>
-      ${!guest ? `<button type="button" data-app-action="shopping" class="${!action && chef?'is-primary':''}">买菜清单</button>` : ''}
-      ${!guest && !ticket ? '<button type="button" data-app-action="add-dish">添加菜谱</button>' : ''}
+      <button type="button" data-app-action="order" class="${action?'':'is-primary'}">点菜单</button>
+      ${!guest ? `<button type="button" data-app-action="shopping" class="shopping-link">买菜清单</button>` : ''}
+      ${!guest ? '<button type="button" data-app-action="add-dish">添加菜谱</button>' : ''}
       ${ticket && stage === 'ready' ? '<button type="button" data-table-action="again">再点一次</button>' : ''}
 
       ${waiting ? '<button type="button" data-app-action="cloud">去邀请</button>' : ''}
@@ -203,7 +203,7 @@
     if (['dish','order','cloud','profile'].includes(event.detail?.source)) refresh();
   });
   window.addEventListener('storage', event => {
-    if (event.key === orderKey) refresh();
+    if (event.key === window.OURS_DEVICE.keyFor(orderKey)) refresh();
   });
 
   window.OURS_PAIR = {

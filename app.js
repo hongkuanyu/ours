@@ -29,20 +29,21 @@
 
   function updateDates() {
     const today = startOfToday();
-    const start = parseLocalDate(config.relationshipStart);
+    const start = config.relationshipStart ? parseLocalDate(config.relationshipStart) : today;
+    const hasBirthday = config.birthday.month && config.birthday.day;
     const days = Math.max(1, dayDiff(today, start) + 1);
     const now = new Date();
     let birthday = new Date(now.getFullYear(), config.birthday.month - 1, config.birthday.day);
     if (birthday < today) birthday = new Date(now.getFullYear() + 1, config.birthday.month - 1, config.birthday.day);
 
-    $('#togetherDays').textContent = `DAY ${days}`;
+    $('#togetherDays').textContent = config.relationshipStart ? `DAY ${days}` : '—';
     $('#todayLabel').textContent = formatDate(today);
-    $('#daysNumber').textContent = String(days);
-    $('#birthdayDays').textContent = String(Math.max(0, dayDiff(birthday, today)));
-    if ($('#mobileTogetherDays')) $('#mobileTogetherDays').textContent = String(days);
-    if ($('#mobileBirthdayDays')) $('#mobileBirthdayDays').textContent = String(Math.max(0, dayDiff(birthday, today)));
-    $('#startDateLabel').textContent = `从 ${formatDate(start)} 开始`;
-    $('#birthdayDateLabel').textContent = `${formatDate(birthday)} · 生日倒计时`;
+    $('#daysNumber').textContent = config.relationshipStart ? String(days) : '—';
+    $('#birthdayDays').textContent = hasBirthday ? String(Math.max(0, dayDiff(birthday, today))) : '—';
+    if ($('#mobileTogetherDays')) $('#mobileTogetherDays').textContent = $('#daysNumber').textContent;
+    if ($('#mobileBirthdayDays')) $('#mobileBirthdayDays').textContent = $('#birthdayDays').textContent;
+    $('#startDateLabel').textContent = !config.relationshipStart?'还没设置纪念日':`从 ${formatDate(start)} 开始`;
+    $('#birthdayDateLabel').textContent = !hasBirthday?'还没设置生日':`${formatDate(birthday)} · 生日倒计时`;
   }
 
   function updateClock() {
@@ -132,7 +133,7 @@
 
   function loadCart() {
     try {
-      const value = JSON.parse(localStorage.getItem(CART_KEY));
+      const value = JSON.parse(window.OURS_DEVICE.getItem(CART_KEY));
       if (value && typeof value === 'object' && !Array.isArray(value)) return value;
     } catch {}
     return {};
@@ -140,7 +141,7 @@
 
   function loadCustomDishes() {
     try {
-      const saved = JSON.parse(localStorage.getItem(CUSTOM_DISH_KEY));
+      const saved = JSON.parse(window.OURS_DEVICE.getItem(CUSTOM_DISH_KEY));
       if (Array.isArray(saved)) {
         return saved.filter((dish) => dish && dish.id && dish.name && dish.category).map((dish) => ({
           ...dish,
@@ -156,7 +157,7 @@
 
   function saveCustomDishes() {
     try {
-      localStorage.setItem(CUSTOM_DISH_KEY, JSON.stringify(customDishes));
+      window.OURS_DEVICE.setItem(CUSTOM_DISH_KEY, JSON.stringify(customDishes));
       document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'dish' } }));
       return true;
     } catch {
@@ -173,7 +174,7 @@
     return [...getBuiltInDishes(), ...customDishes];
   }
   function saveCart() {
-    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch {}
+    try { window.OURS_DEVICE.setItem(CART_KEY, JSON.stringify(cart)); } catch {}
   }
 
   function getCartCount() {
@@ -200,6 +201,7 @@
     }
     const empty = $('#menuEmpty');
     empty.hidden = Boolean(count);
+    $('#chefPick').disabled = count===0;
     if (!count) {
       const saved = activeCategory === '想吃' && !words[0];
       empty.querySelector('strong').textContent = saved ? '想吃的菜会留在这儿' : '没有找到合适的菜';
@@ -577,7 +579,8 @@
 
     const pickRandomDish = () => {
       const found = menuCards.filter(row => !row.card.hidden);
-      const allDishes = found.length ? found.map(row => row.dish) : getAllDishes();
+      if(!found.length) return showToast('没有符合条件的菜，试试放宽筛选。');
+      const allDishes = found.map(row => row.dish);
       const dish = allDishes[Math.floor(Math.random() * allDishes.length)];
       openDish(dish.id);
     };
@@ -689,7 +692,7 @@
       number, note, mealTime, cook:$('#cookChoice').hidden?'owner':$('#mealCook').value, requestedBy:window.OURS_CLOUD?.getAuth()?.couple?.role || 'local', stage:'sent', total, items: entries.map(({ dish, quantity }) => ({ id: dish.id, name: dish.name, quantity, price: dish.price })),
       createdAt: new Date().toISOString(),
     };
-    try { localStorage.setItem(LAST_ORDER_KEY, JSON.stringify(order)); }
+    try { window.OURS_DEVICE.setItem(LAST_ORDER_KEY, JSON.stringify(order)); }
     catch { showToast('点菜单没有保存，请检查设备存储空间。'); return; }
     cart = {};
     saveCart();
@@ -791,17 +794,30 @@
   function bindHeart() {
     const button = $('#heartButton');
     const count = $('#heartCount');
-    let value = 0;
-    try { value = Number(localStorage.getItem(HEART_KEY) || 0) || 0; } catch {}
-    count.textContent = String(value);
+    const hearts=window.OURS_HEARTS;
+    const read=()=>window.OURS_STORE.getJSON(HEART_KEY,0);
+    function render(){
+      count.textContent=String(hearts.total(read()));
+    }
+    render();
+    document.addEventListener('ours:data-changed',render);
+    window.addEventListener('storage',event=>{if(event.key===window.OURS_DEVICE.keyFor(HEART_KEY))render()});
     button.addEventListener('click', (event) => {
-      value += 1;
-      count.textContent = String(value);
+      try{
+        if(!window.OURS_STORE.setJSON(HEART_KEY,hearts.add(read())))throw Error();
+      }catch{return showToast('爱心未保存，请检查本机存储。')}
+      document.dispatchEvent(new CustomEvent('ours:data-changed',{detail:{source:'heart'}}));
       button.classList.remove('is-pulsing');
       void button.offsetWidth;
       button.classList.add('is-pulsing');
-      try { localStorage.setItem(HEART_KEY, String(value)); } catch {}
-      burstConfetti(event.clientX, event.clientY);
+      if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        const heart=document.createElement('span');
+        heart.className='sent-heart';
+        heart.textContent='♥';
+        heart.setAttribute('aria-hidden','true');
+        button.append(heart);
+        setTimeout(()=>heart.remove(),900);
+      }
     });
   }
   function openInstallSheet() {
@@ -870,7 +886,7 @@
   }
 
   function init() {
-    document.title = `OURS — ${config.myName || 'HKY'} × ${config.herName || 'HYJ'}`;
+    document.title = `OURS — ${config.myName || '我'} × ${config.herName || '对方'}`;
     updateDates();
     updateClock();
     const renderRouteData = (route) => {
@@ -899,7 +915,7 @@
     window.setInterval(updateDates, 60000);
     window.setInterval(updateClock, 30000);
     window.OURS_APP = {
-      getAllDishes, prepTime, repeatOrder, filterDishes,
+      getAllDishes, prepTime, repeatOrder, filterDishes, updateDates,
       getCart: () => ({ ...cart }),
       showToast,
       renderDishes,

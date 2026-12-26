@@ -159,25 +159,25 @@
 
     slides.push(`
       <article class="review-slide review-slide-intro">
-        <span>OUR YEAR · ${year}</span>
+        <span>${year} 年 · 时光</span>
         <strong>${memories.length}</strong>
-        <h3>段被认真保存的日子</h3>
-        ${latestImage ? `<img class="review-photo" src="${escapeHTML(latestImage)}" alt="${escapeHTML(memories[0].title)}" />` : '<p>这一年不需要很多照片。只要有一刻想留下，我们就慢慢写。</p>'}
+        <h3>段时光</h3>
+        ${latestImage ? `<img class="review-photo" src="${escapeHTML(latestImage)}" alt="${escapeHTML(memories[0].title)}" />` : '<p>写一句话，或留一张照片。</p>'}
       </article>`);
 
     slides.push(`
       <article class="review-slide">
-        <span>WISHES TOGETHER</span>
+        <span>愿望</span>
         <strong>${wishes.length}</strong>
-        <h3>个愿望一起完成</h3>
-        <ul>${wishes.slice(0, 5).map((wish) => `<li>${escapeHTML(wish.title)}</li>`).join('') || '<li>这一年还可以慢慢写。</li>'}</ul>
+        <h3>个愿望已实现</h3>
+        <ul>${wishes.slice(0, 5).map((wish) => `<li>${escapeHTML(wish.title)}</li>`).join('') || '<li>想想下一件要一起做的事。</li>'}</ul>
       </article>`);
 
     slides.push(`
       <article class="review-slide">
-        <span>FROM OUR KITCHEN</span>
+        <span>我们的餐桌</span>
         <strong>${cooked.length}</strong>
-        <h3>次为你下厨</h3>
+        <h3>次下厨</h3>
         <ul>${cooked.slice(0, 5).map((item) => `<li>${escapeHTML(item.dish.name)} · ${escapeHTML(item.log.date)}</li>`).join('') || '<li>下一道菜，等你来点。</li>'}</ul>
       </article>`);
 
@@ -188,12 +188,13 @@
     ].filter(Boolean).sort();
     slides.push(`
       <article class="review-slide review-slide-closing">
-        <span>LITTLE THINGS, KEPT</span>
-        <h3>${dates.length ? '这些日子，都是我们一起走过的。' : '今年还没写完，下一页留给下一顿饭。'}</h3>
-        <p>${dates.length ? `从 ${escapeHTML(dates[0])} 到 ${escapeHTML(dates[dates.length - 1])}，没有排名，也不赶进度。` : '不连续打卡，也不需要完成多少件事。我们只记录真正想记住的。'}</p>
+        <span>这一年</span>
+        <h3>${dates.length ? '一起走过的日子' : '下一页，留给我们'}</h3>
+        <p>${dates.length ? `从 ${escapeHTML(dates[0])} 到 ${escapeHTML(dates[dates.length - 1])}。` : '记录时光、完成愿望或做一顿饭后，就能在这里回看。'}</p>
       </article>`);
 
     $('#yearReviewBody').innerHTML = slides.join('');
+    $('.year-review-dialog').scrollTop=0;
     openLayer($('#yearReviewLayer'), $('.year-review-dialog'));
   }
 
@@ -542,10 +543,6 @@
 
   async function applyHeroProfile() {
     const profile = readProfile();
-    if (profile.favoriteColor && /^#[0-9a-f]{6}$/i.test(profile.favoriteColor)) {
-      document.documentElement.style.setProperty('--wine', profile.favoriteColor);
-      document.documentElement.style.setProperty('--wine-bright', profile.favoriteColor);
-    }
     if (!profile.photoId) return;
     try {
       const blob = await store.getPhoto(profile.photoId);
@@ -565,65 +562,75 @@
     } catch {}
   }
 
+  let profileAtOpen, profileInitial='', photoGeneration=0;
+  const profileValues=()=>JSON.stringify($$('#profileForm input:not([type=file])').map(el=>el.value));
+  const isProfileDirty=()=>profilePhotoBlob || profileRemovePhoto || profileInitial!==profileValues();
+  function birthdayFields(profile,role) {
+    const owner=role==='owner';
+    const key=owner?'ownerBirthday':'birthday';
+    const id=owner?'profileOwnerBirthday':'profileBirthday';
+    return `<fieldset class="profile-birthday">
+      <legend>${role===window.OURS_NAMES.role()?'我':'对方'}的生日</legend>
+      ${[['Month','月',1,12],['Day','日',1,31],['Year','年（选填）',1900,new Date().getFullYear()]].map(([part,label,min,max])=>
+        `<label class="field"><input id="${id+part}" type="number" inputmode="numeric" min="${min}" max="${max}" value="${escapeHTML(profile[key+part]||'')}" placeholder="${label}" aria-label="生日${label}"></label>`).join('')}
+    </fieldset>`;
+  }
   async function openProfile() {
-    const profile = readProfile();
-    const current = profile.photoId ? '正在读取当前封面…' : '还没有上传封面照片';
+    const profile=profileAtOpen=readProfile();
+    const generation=++photoGeneration;
     profilePhotoBlob = null;
     profileRemovePhoto = false;
     if (profilePhotoUrl) URL.revokeObjectURL(profilePhotoUrl);
     profilePhotoUrl = '';
+    const role=window.OURS_NAMES.role();
+    const member=role==='member';
+    const color=profile.favoriteColor||'#9f4856';
     $('#profileBody').innerHTML = `
       <form id="profileForm" class="profile-form">
         <div class="profile-photo-panel">
-          <img class="profile-photo-preview" id="profilePhotoPreview" src="assets/photo-01.svg" alt="首页封面预览" />
-          <label class="profile-upload">选择首页主照片<input id="profilePhoto" type="file" accept="image/*" /></label>
-          <button class="text-button" id="removeProfilePhoto" type="button">移除封面照片</button>
-          <small id="profilePhotoStatus">${escapeHTML(current)}</small>
+          <img class="profile-photo-preview" id="profilePhotoPreview" src="assets/shore-small.webp" alt="封面预览" />
+          <div><label class="profile-upload">换照片<input id="profilePhoto" type="file" accept="image/*"></label>
+          <button id="removeProfilePhoto" type="button" ${profile.photoId?'':'hidden'}>恢复默认</button>
+          <small id="profilePhotoStatus" role="status">${profile.photoId?'读取中…':'默认封面'}</small></div>
         </div>
         <div class="profile-fields">
-          <div class="form-grid">
-            <label class="field">${window.OURS_NAMES.role()==="member"?"对方":"我"}的昵称<input id="profileMyName" maxlength="20" value="${escapeHTML(profile.myName || window.OURS_CONFIG?.myName || '')}" placeholder="${escapeHTML(window.OURS_CONFIG?.myName || '我的昵称')}" /></label>
-            <label class="field">${window.OURS_NAMES.role()==="member"?"我":"对方"}的昵称<input id="profileHerName" maxlength="20" value="${escapeHTML(profile.herName || window.OURS_CONFIG?.herName || '')}" placeholder="${escapeHTML(window.OURS_CONFIG?.herName || '昵称')}" required /></label>
+          <div class="profile-pair">
+            ${(member?['member','owner']:['owner','member']).map(who=>{
+              const owner=who==='owner';
+              const label=who===role?'我':'对方';
+              const name=profile[owner?'myName':'herName']||'';
+              return `<label class="field">${label}的昵称<input id="${owner?'profileMyName':'profileHerName'}" maxlength="20" value="${escapeHTML(name)}" placeholder="${label}"></label>`;
+            }).join('')}
           </div>
-          <label class="field">我们在一起的日期<input id="profileStart" type="date" value="${escapeHTML(profile.relationshipStart || window.OURS_CONFIG?.relationshipStart || '')}" required /></label>
-          <div class="form-grid">
-            <label class="field">${window.OURS_NAMES.role()==="member"?"我":"对方"}的生日月份<input id="profileBirthdayMonth" type="number" min="1" max="12" value="${escapeHTML(profile.birthdayMonth || window.OURS_CONFIG?.birthday?.month || '')}" required /></label>
-            <label class="field">生日日期<input id="profileBirthdayDay" type="number" min="1" max="31" value="${escapeHTML(profile.birthdayDay || window.OURS_CONFIG?.birthday?.day || '')}" required /></label>
-            <label class="field">出生年份（可选）<input id="profileBirthdayYear" type="number" min="1900" max="2200" value="${escapeHTML(profile.birthdayYear || window.OURS_CONFIG?.birthday?.year || '')}" placeholder="例如：2007" /></label>
-          </div>
-          <div class="form-grid">
-            <label class="field">我们喜欢的颜色<input id="profileColor" type="color" value="${escapeHTML(profile.favoriteColor || '#722f42')}" /></label>
-            <label class="field">下次见面<input id="profileNextMeeting" type="date" value="${escapeHTML(profile.nextMeeting || '')}" /></label>
-          </div>
-          <label class="field">封面照片说明<input id="profileHeroCaption" maxlength="40" value="${escapeHTML(profile.heroCaption || '')}" placeholder="例如：某个很普通的晚上" /></label>
-          <p class="profile-note">${window.OURS_NAMES.visibility()}。完整备份还包含本机礼物和草稿，请妥善保管。</p>
-          <button class="primary-button profile-save" type="submit">保存我们的小档案 <span>↗</span></button>
+          <label class="field">在一起的日期<input id="profileStart" type="date" max="${todayISO()}" value="${escapeHTML(profile.relationshipStart||'')}"></label>
+          ${birthdayFields(profile,role)}
+          ${birthdayFields(profile,member?'owner':'member')}
+          <label class="field">封面寄语<input id="profileHeroCaption" maxlength="40" value="${escapeHTML(profile.heroCaption||'')}" placeholder="在封面留一句话"></label>
+          <label class="field profile-tint">爱心颜色<input id="profileColor" type="color" value="${escapeHTML(color)}"></label>
+          <p class="profile-note">${window.OURS_CLOUD?.configured===false?'仅保存在这台设备。':window.OURS_NAMES.visibility()+'。'}日期和昵称均可留空。</p>
         </div>
-      </form>
-      <section class="profile-utilities" aria-label="应用与数据">
-        <div><span>把 OURS 带在身边</span><small>安装成 App，或备份这台设备里的私人记录。</small></div>
-        <div class="profile-utility-actions">
-          <button id="profileInstall" type="button">安装到手机</button>
-          <button id="profileExport" type="button">导出备份</button>
-          <button id="profileImport" type="button">导入备份</button>
-        </div>
-      </section>`;
+      </form>`;
+    $('.profile-save').disabled=false;
+    profileInitial=profileValues();
+    $('.profile-dialog').scrollTop=0;
     openLayer($('#profileLayer'), $('.profile-dialog'));
     if (profile.photoId) {
       try {
         const blob = await store.getPhoto(profile.photoId);
-        if (blob) {
-          profilePhotoUrl = URL.createObjectURL(blob);
-          $('#profilePhotoPreview').src = profilePhotoUrl;
-          $('#profilePhotoStatus').textContent = '当前封面照片';
-        }
+        if(generation!==photoGeneration)return;
+        if (!blob)throw Error();
+        profilePhotoUrl = URL.createObjectURL(blob);
+        $('#profilePhotoPreview').src = profilePhotoUrl;
+        $('#profilePhotoStatus').textContent = '当前照片';
       } catch {
-        $('#profilePhotoStatus').textContent = '封面照片读取失败，仍可重新选择。';
+        if(generation===photoGeneration)$('#profilePhotoStatus').textContent='照片暂不可用';
       }
     }
   }
 
-  function closeProfile() {
+  function closeProfile(saved=false) {
+    if(saved!==true && isProfileDirty() && !confirm('放弃这次对小档案的修改？'))return false;
+    ++photoGeneration;
     closeLayer($('#profileLayer'), $('.profile-dialog'));
     profilePhotoBlob = null;
     profileRemovePhoto = false;
@@ -659,67 +666,69 @@
 
   async function saveProfile(event) {
     event.preventDefault();
-    const herName = $('#profileHerName').value.trim();
-    const relationshipStart = $('#profileStart').value;
-    const birthdayMonth = Number($('#profileBirthdayMonth').value);
-    const birthdayDay = Number($('#profileBirthdayDay').value);
-    const birthdayYear = Number($('#profileBirthdayYear')?.value) || null;
-    if (!herName || !$('#profileMyName').value.trim() || !relationshipStart) {
-      toast('请填写两个昵称和在一起的日期。');
-      return;
+    const submit=$('.profile-save');
+    if(submit.disabled)return;
+    const birthdays={};
+    for(const owner of [true,false]){
+      const prefix=owner?'#profileOwnerBirthday':'#profileBirthday';
+      const key=owner?'ownerBirthday':'birthday';
+      const m=Number($(prefix+'Month').value)||null;
+      const d=Number($(prefix+'Day').value)||null;
+      const y=Number($(prefix+'Year').value)||null;
+      const date=new Date(y||2000,m-1,d);
+      if((m||d||y) && (!m || !d || date.getMonth()!==m-1 || date.getDate()!==d || (y && date>new Date()))){
+        $(prefix+(!m?'Month':'Day')).focus();
+        toast('请检查生日的月份和日期。');
+        return;
+      }
+      birthdays[key+'Month']=m;
+      birthdays[key+'Day']=d;
+      birthdays[key+'Year']=y;
     }
-    const birthdayCheck = new Date(2000, birthdayMonth - 1, birthdayDay);
-    if (!birthdayMonth || !birthdayDay || birthdayCheck.getMonth() !== birthdayMonth - 1 || birthdayCheck.getDate() !== birthdayDay) {
-      toast('生日月份或日期不正确。');
-      return;
-    }
-    const nextMeeting = $('#profileNextMeeting').value;
-    const favoriteColor = $('#profileColor').value;
-    const previousProfile = readProfile();
-    let photoId = profileRemovePhoto ? '' : (previousProfile.photoId || '');
-    let createdPhotoId = '';
-    const submit = $('#profileForm button[type="submit"]');
-    submit.disabled = true;
+    const edited={...profileAtOpen,...birthdays,
+      myName:$('#profileMyName').value.trim(),
+      herName:$('#profileHerName').value.trim(),
+      relationshipStart:$('#profileStart').value,
+      heroCaption:$('#profileHeroCaption').value.trim(),
+      favoriteColor:$('#profileColor').value,
+      updatedAt:new Date().toISOString()
+    };
+    if(!profileAtOpen.favoriteColor && edited.favoriteColor==='#9f4856')delete edited.favoriteColor;
+    const generation=photoGeneration;
+    submit.disabled=true;
+    if(profileRemovePhoto)edited.photoId='';
+    let createdPhotoId='';
     if (profilePhotoBlob) {
-      createdPhotoId = `profile-cover-${Date.now()}`;
+      createdPhotoId='profile-cover-'+crypto.randomUUID();
       try {
-        await store.putPhoto(createdPhotoId, profilePhotoBlob);
-        photoId = createdPhotoId;
+        await store.putPhoto(createdPhotoId,profilePhotoBlob);
+        if(generation!==photoGeneration){await store.deletePhoto(createdPhotoId);return}
+        edited.photoId=createdPhotoId;
       } catch {
-        submit.disabled = false;
-        toast('封面照片保存失败，请换一张小一点的照片。');
+        submit.disabled=false;
+        toast('封面没有保存，请换一张较小的照片。');
         return;
       }
     }
-    const nextProfile = {
-      myName: $('#profileMyName').value.trim(),
-      herName,
-      relationshipStart,
-      birthdayMonth,
-      birthdayDay,
-      birthdayYear,
-      favoriteColor,
-      nextMeeting,
-      heroCaption: $('#profileHeroCaption').value.trim(),
-      photoId,
-      updatedAt: new Date().toISOString(),
-    };
-    if (!store.setJSON('ours-profile-v1', nextProfile)) {
-      if (createdPhotoId) store.deletePhoto(createdPhotoId).catch(() => {});
-      submit.disabled = false;
-      toast('小档案保存失败，请检查浏览器存储空间。');
+    const previousProfile=readProfile();
+    let nextProfile=window.OURS_PROFILE.merge(profileAtOpen,edited,previousProfile);
+    if(!nextProfile && confirm('对方刚更新了同一项。要用你填写的内容覆盖这一项吗？')){
+      nextProfile=window.OURS_PROFILE.merge(profileAtOpen,edited,previousProfile,'local');
+    }
+    if(!nextProfile || !store.setJSON('ours-profile-v1',nextProfile)){
+      if(createdPhotoId)store.deletePhoto(createdPhotoId).catch(()=>{});
+      submit.disabled=false;
+      if(nextProfile)toast('档案保存失败，请检查本机空间。');
       return;
     }
-    if (!store.setJSON('ours-next-meeting-v1', nextMeeting || null)) {
-      toast('见面日期保存失败，但其他设置已经保存。');
+    if(createdPhotoId || profileRemovePhoto){
+      if(createdPhotoId)window.OURS_DEVICE.removeItem('ours-time-cover');
+      else window.OURS_DEVICE.setItem('ours-time-cover','shore');
+      if(previousProfile.photoId && previousProfile.photoId!==nextProfile.photoId)store.deletePhoto(previousProfile.photoId).catch(()=>{});
     }
-    if (previousProfile.photoId && previousProfile.photoId !== photoId) {
-      store.deletePhoto(previousProfile.photoId).catch(() => {});
-    }
-    document.documentElement.style.setProperty('--wine', favoriteColor);
-    document.documentElement.style.setProperty('--wine-bright', favoriteColor);
-    toast('我们的小档案已经保存，正在更新页面。');
-    window.setTimeout(() => location.reload(), 650);
+    document.dispatchEvent(new CustomEvent('ours:data-changed',{detail:{source:'profile'}}));
+    closeProfile(true);
+    toast('小档案已保存。');
   }
 
   async function buildOrderCardFile(text) {
@@ -801,6 +810,12 @@
         openProfile();
       }
     });
+    $('#profileLayer')?.addEventListener('click',event=>{
+      if(event.target.closest('[data-notification-settings]') && isProfileDirty()){
+        event.stopImmediatePropagation();
+        toast('请先保存档案，再管理通知。');
+      }
+    },true);
     $('#closeProfile')?.addEventListener('click', closeProfile);
     $('#profileBackdrop')?.addEventListener('click', closeProfile);
     $('#profileBody')?.addEventListener('submit', (event) => {
@@ -810,42 +825,38 @@
       if (event.target.id !== 'profilePhoto') return;
       const file = event.target.files?.[0];
       if (!file) return;
+      const generation=++photoGeneration;
+      $('.profile-save').disabled=true;
+      $('#profilePhotoStatus').textContent='处理照片中…';
       try {
-        profilePhotoBlob = await compressProfilePhoto(file);
+        const blob = await compressProfilePhoto(file);
+        if(generation!==photoGeneration)return;
+        profilePhotoBlob=blob;
         profileRemovePhoto = false;
         if (profilePhotoUrl) URL.revokeObjectURL(profilePhotoUrl);
         profilePhotoUrl = URL.createObjectURL(profilePhotoBlob);
         $('#profilePhotoPreview').src = profilePhotoUrl;
+        $('#removeProfilePhoto').hidden=false;
         $('#profilePhotoStatus').textContent = '新封面已经准备好';
         toast('封面照片已经准备好。');
       } catch (error) {
-        profilePhotoBlob = null;
-        toast(error.message || '封面照片处理失败。');
+        if(generation===photoGeneration)$('#profilePhotoStatus').textContent=error.message || '照片处理失败。';
+      } finally {
+        event.target.value='';
+        if(generation===photoGeneration)$('.profile-save').disabled=false;
       }
     });
     $('#profileBody')?.addEventListener('click', (event) => {
-      if (event.target.closest('#profileInstall')) {
-        closeProfile();
-        window.setTimeout(() => $('#installApp')?.click(), reducedMotion ? 0 : 340);
-        return;
-      }
-      if (event.target.closest('#profileExport')) {
-        closeProfile();
-        $('#exportData')?.click();
-        return;
-      }
-      if (event.target.closest('#profileImport')) {
-        closeProfile();
-        $('#importData')?.click();
-        return;
-      }
       if (!event.target.closest('#removeProfilePhoto')) return;
       profilePhotoBlob = null;
+      ++photoGeneration;
+      $('.profile-save').disabled=false;
       profileRemovePhoto = true;
       if (profilePhotoUrl) URL.revokeObjectURL(profilePhotoUrl);
       profilePhotoUrl = '';
-      $('#profilePhotoPreview').src = 'assets/photo-01.svg';
-      $('#profilePhotoStatus').textContent = '保存后会恢复默认占位图';
+      $('#profilePhotoPreview').src = 'assets/shore-small.webp';
+      $('#removeProfilePhoto').hidden=true;
+      $('#profilePhotoStatus').textContent = '保存后会恢复默认封面';
     });
 
     $('#openYearReview')?.addEventListener('click', () => renderYearReview());
@@ -937,7 +948,8 @@
       const top = layers.find(([layer]) => layer && !layer.hidden);
       if (event.key === 'Escape' && top) {
         event.preventDefault();
-        closeLayer(top[0], top[1]);
+        if(top[0].id==='profileLayer')closeProfile();
+        else closeLayer(top[0], top[1]);
         return;
       }
       if (event.key !== 'Tab' || !top) return;

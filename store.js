@@ -1,5 +1,98 @@
+// Route legacy records and media to their original owner. Switch only at a page boundary.
+window.OURS_DEVICE=(()=>{
+  if (window.OURS_PREVIEW_STORAGE) return window.OURS_PREVIEW_STORAGE;
+  const raw=window.localStorage;
+  const sessionKey='ours-cloud-session-v1', mapKey='ours:device:spaces';
+  const json=k=>{try{return JSON.parse(raw.getItem(k))}catch{return null}};
+  const uid=()=>json(sessionKey)?.user?.id || '';
+  let owner=uid();
+  const spaces=json(mapKey)||{users:{},guest:''};
+  function saveMap(){raw.setItem(mapKey,JSON.stringify(spaces))}
+  function reserve(id){
+    if(Object.hasOwn(spaces.users,id)) return spaces.users[id];
+    spaces.users[id]=spaces.guest;
+    spaces.guest='ours:local:'+crypto.randomUUID()+':';
+    saveMap();
+    return spaces.users[id];
+  }
+  if(!raw.getItem(mapKey)){
+    const legacy=json('ours-cloud-settings-v1')?.scope?.split('/')[0] || json('ours-cloud-couple-v1')?.userId || owner;
+    if(legacy) reserve(legacy);
+  }
+  const prefix=owner?reserve(owner):spaces.guest;
+  const keyFor=k=>k===sessionKey?k:prefix+k;
+  let switching=false;
+  function reload(){
+    switching=true;
+    document.documentElement.style.visibility='hidden';
+    location.reload();
+  }
+  function checkOwner(){if(!switching && uid()!==owner) reload()}
+  window.addEventListener('storage',e=>{if(e.key===sessionKey || !e.key) checkOwner()});
+  window.addEventListener('pageshow',checkOwner);
+  document.addEventListener('visibilitychange',checkOwner);
+  return {
+    keyFor,
+    dbName:prefix+'ours-local-media',
+    getItem:k=>raw.getItem(keyFor(k)),
+    setItem(k,v){
+      if(switching || owner!==uid()) throw Error('登录状态已变化，请刷新页面。');
+      raw.setItem(keyFor(k),v);
+    },
+    removeItem(k){if(!switching && owner===uid())raw.removeItem(keyFor(k))},
+    changeSession(next){
+      const id=next?.user?.id||'';
+      if(switching || owner!==uid()){checkOwner(); return false}
+      if(next && !id) throw Error('未找到账号，请重新登录。');
+      const destination=id?reserve(id):spaces.guest;
+      if(next)raw.setItem(sessionKey,JSON.stringify(next));
+      else raw.removeItem(sessionKey);
+      owner=id;
+      if(destination!==prefix){reload();return false}
+      return true;
+    }
+  };
+})();
+
+// Each installation advances only its own component. Replaying an upload is idempotent.
+window.OURS_HEARTS=(()=>{
+  const valid=n=>Number.isSafeInteger(n)&&n>=0;
+  function parse(value){
+    if(value==null || typeof value==='number'||typeof value==='string'){
+      const legacy=Number(value);
+      return valid(legacy)?{legacy,counts:{}}:null;
+    }
+    const {legacy,counts}=value;
+    if(!valid(legacy)||!counts||typeof counts!=='object'||Array.isArray(counts)) return null;
+    if(!Object.entries(counts).every(([id,n])=>/^[a-f0-9-]{36}$/.test(id)&&valid(n)))return null;
+    return {legacy,counts:{...counts}};
+  }
+  function merge(a,b){
+    const left=parse(a),right=parse(b);
+    if(!left||!right) return null;
+    const {counts}=left;
+    for(const [id,n] of Object.entries(right.counts))counts[id]=Math.max(counts[id]||0,n);
+    return {legacy:Math.max(left.legacy,right.legacy),counts};
+  }
+  function add(raw){
+    const value=parse(raw);
+    if(!value)throw Error('计数无法读取');
+    const device=window.OURS_DEVICE;
+    const key='ours-heart-installation';
+    let id=device.getItem(key);
+    if(!id){id=crypto.randomUUID();device.setItem(key,id)}
+    value.counts[id]=(value.counts[id]||0)+1;
+    return value;
+  }
+  function total(raw){
+    const v=parse(raw);
+    return v?Object.values(v.counts).reduce((n,a)=>n+a,v.legacy):0;
+  }
+  return {parse,merge,add,total};
+})();
+
 (() => {
-  const DB_NAME = 'ours-local-media';
+  const DB_NAME = window.OURS_DEVICE.dbName;
   const DB_VERSION = 1;
   const PHOTO_STORE = 'photos';
   const SCHEMA_KEY = 'ours-schema-version';
@@ -81,7 +174,7 @@
 
   function getJSON(key, fallback) {
     try {
-      const value = localStorage.getItem(key);
+      const value = window.OURS_DEVICE.getItem(key);
       return value === null ? fallback : JSON.parse(value);
     } catch {
       return fallback;
@@ -90,7 +183,7 @@
 
   function setJSON(key, value) {
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      window.OURS_DEVICE.setItem(key, JSON.stringify(value));
       return true;
     } catch {
       return false;
@@ -175,7 +268,7 @@
   function collectRecords() {
     const records = {};
     MANAGED_KEYS.forEach((key) => {
-      const value = localStorage.getItem(key) ?? (EMPTY_ARRAY_ON_EXPORT.has(key) ? '[]' : null);
+      const value = window.OURS_DEVICE.getItem(key) ?? (EMPTY_ARRAY_ON_EXPORT.has(key) ? '[]' : null);
       if (value !== null) records[key] = value;
     });
     return records;
@@ -207,7 +300,7 @@
     if (key === 'ours-next-meeting-v1' && parsed !== null && typeof parsed !== 'string') {
       throw new Error('备份中的见面日期格式不正确。');
     }
-    if (key === 'ours-supper-heart-v2' && !(typeof parsed === 'number' || typeof parsed === 'string')) {
+    if (key === 'ours-supper-heart-v2' && !window.OURS_HEARTS.parse(parsed)) {
       throw new Error('备份中的喜欢计数格式不正确。');
     }
     if (key === 'ours-quiz-results-v1' && parsed !== null && !isPlainObject(parsed)) {
@@ -251,15 +344,15 @@
 
   function snapshotRecords() {
     const snapshot = {};
-    MANAGED_KEYS.forEach((key) => { snapshot[key] = localStorage.getItem(key); });
-    snapshot[SCHEMA_KEY] = localStorage.getItem(SCHEMA_KEY);
+    MANAGED_KEYS.forEach((key) => { snapshot[key] = window.OURS_DEVICE.getItem(key); });
+    snapshot[SCHEMA_KEY] = window.OURS_DEVICE.getItem(SCHEMA_KEY);
     return snapshot;
   }
 
   function restoreRecords(snapshot) {
     Object.entries(snapshot).forEach(([key, value]) => {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
+      if (value === null) window.OURS_DEVICE.removeItem(key);
+      else window.OURS_DEVICE.setItem(key, value);
     });
   }
 
@@ -276,9 +369,9 @@
       throw new Error('当前设备的照片存储不可用，无法安全导入。');
     }
     try {
-      MANAGED_KEYS.forEach((key) => localStorage.removeItem(key));
-      Object.entries(validated.records).forEach(([key, value]) => localStorage.setItem(key, value));
-      localStorage.setItem(SCHEMA_KEY, String(SCHEMA_VERSION));
+      MANAGED_KEYS.forEach((key) => window.OURS_DEVICE.removeItem(key));
+      Object.entries(validated.records).forEach(([key, value]) => window.OURS_DEVICE.setItem(key, value));
+      window.OURS_DEVICE.setItem(SCHEMA_KEY, String(SCHEMA_VERSION));
       await replacePhotos(validated.photos);
     } catch (error) {
       try {
@@ -311,6 +404,8 @@
     const photos=selection ? [...new Set(selection)].map(id=>({id})) : await listPhotos();
     if (!selection) {
       const ids=new Set(photos.map(p=>p.id));
+      const profile=JSON.parse(records['ours-profile-v1']||'{}');
+      if(profile?.photoId && !ids.has(profile.photoId)) throw new Error('封面照片尚未下载，请先同步或更换封面再导出。');
       for(const m of JSON.parse(records['ours-memories-v1']||'[]')) {
         if ([m.photoId,...(m.photoIds||[])].some(id=>id&&!ids.has(id)))
           throw new Error('有照片尚未下载，请先完成同步再备份。');
@@ -358,6 +453,8 @@
         ids.add(id);
         validated.photos.push({id,blob});
       }
+      const profile=JSON.parse(validated.records['ours-profile-v1']||'{}');
+      if(profile?.photoId && !ids.has(profile.photoId))throw new Error('备份缺少封面照片，未导入。');
       for(const m of JSON.parse(validated.records['ours-memories-v1']||'[]')) {
         if ([m.photoId,...(m.photoIds||[])].some(id=>id&&!ids.has(id))) throw new Error('备份缺少照片。');
       }
@@ -373,8 +470,8 @@
   }
 
   function migrate() {
-    const current = Number(localStorage.getItem(SCHEMA_KEY) || 0);
-    if (current < SCHEMA_VERSION) localStorage.setItem(SCHEMA_KEY, String(SCHEMA_VERSION));
+    const current = Number(window.OURS_DEVICE.getItem(SCHEMA_KEY) || 0);
+    if (current < SCHEMA_VERSION) window.OURS_DEVICE.setItem(SCHEMA_KEY, String(SCHEMA_VERSION));
     return { from: current, to: SCHEMA_VERSION };
   }
 
