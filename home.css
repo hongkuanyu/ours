@@ -295,7 +295,6 @@ body .app-main-content{padding-bottom:max(var(--dock-clearance),calc(110px + env
 body.modal-open #toast{bottom:auto;top:max(env(safe-area-inset-top),12px)}
 .preview-backup{display:inline-flex;align-items:center;color:var(--app-wine);min-height:44px;font-weight:600}
 .app-view--life .app-page-intro-copy{min-width:0;overflow-wrap:anywhere}
-body.browsing-menu[data-app-route=life]:has(#orderFab.has-items) .app-main-content{padding-bottom:calc(175px + env(safe-area-inset-bottom))}
 body .app-view--life .app-page-intro:after{opacity:.22}
 .app-view--life .table-order{overflow-wrap:anywhere}
 .app-view--life .app-page-intro.has-ticket .app-page-intro-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
@@ -439,7 +438,6 @@ body #menu #dishGrid .dish-card{border:0;background:none;border-radius:0;overflo
 #menu #dishGrid .dish-stepper button{height:42px;width:42px;background:var(--rose);color:var(--berry);border:0}
 #menu #dishGrid .dish-stepper .dish-minus{background:var(--soft);color:var(--base)}
 #menu #dishGrid .dish-card:has(.dish-minus:not([hidden])) .dish-foot{visibility:hidden}
-body.app-shell-ready[data-app-route="life"] #orderFab.has-items{background:var(--base);color:white;box-shadow:0 7px 24px #152a4126;border-radius:15px}
 @media(min-width:590px){body .app-view--life #menu #dishGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:1130px){body .app-view--life #menu #dishGrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:25px 20px}}
 @media(max-width:369px){
@@ -568,3 +566,346 @@ body.app-shell-ready[data-app-route="life"] #orderFab.has-items{background:var(-
 #appSiteFooter #importData{background:var(--soft);color:var(--base)}
 #appSiteFooter #backupProgress{color:var(--app-muted);font-size:14px}
 #appSiteFooter button:disabled{opacity:.62}
+
+/* The desk sits above a dedicated navigation row. Controls never float over a dish. */
+html {background:#fafaf7}
+body.app-shell-ready {--mist:#49627e;--fog:#eaf0f5;--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px)}
+body.app-shell-ready :is(.app-view,.app-topbar) :is(a,button,summary) {touch-action:manipulation}
+body.app-shell-ready :is(input,select,textarea):not([type=checkbox],[type=radio],[type=range]) {font-size:16px}
+body.app-shell-ready .app-topbar-actions button {min-height:44px;min-width:44px}
+body .app-view .section-switch {gap:clamp(12px,4vw,24px);margin-bottom:10px}
+body .app-view .section-switch a {display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:15px}
+body .app-view .section-switch a[aria-current] {font-weight:650}
+@media(max-width:899px) {
+  html.app-shell-ready,body.app-shell-ready {height:100%;overflow:hidden;overscroll-behavior-y:none}
+  body.app-shell-ready {--nav-space:calc(68px + var(--safe-bottom));--usable-height:100vh;--usable-height:100dvh}
+  body.app-shell-ready.app-keyboard-open {--nav-space:0px}
+  body.app-shell-ready .app-workspace {
+    height:calc(var(--usable-height) - var(--nav-space));min-height:0;overflow:auto;
+    overflow-x:hidden;overflow-anchor:none;overscroll-behavior-y:contain;
+    scroll-padding:calc(65px + var(--safe-top)) 0 18px;scrollbar-width:none;
+    padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
+    background:var(--app-paper);
+  }
+  body.app-shell-ready .app-workspace::-webkit-scrollbar {display:none}
+  body.app-shell-ready:is(.modal-open,.app-quick-open) .app-workspace {overflow:hidden}
+  body.app-shell-ready .app-main-content {padding-bottom:24px}
+  body.app-shell-ready .app-liquid-dock {
+    --glass-active-bg:transparent;--glass-bg:#fff;--glass-shadow:none;
+    left:0;right:0;bottom:0;max-width:none;width:100%;height:calc(68px + var(--safe-bottom));
+    padding:3px max(10px,env(safe-area-inset-right)) calc(4px + var(--safe-bottom)) max(10px,env(safe-area-inset-left));
+    transform:none;background:#fff;border:0;border-top:1px solid var(--app-line);
+    border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+  body .app-liquid-dock::before,body .app-liquid-dock::after,body .app-dock-indicator {display:none}
+  body.app-shell-ready .app-liquid-dock a[data-app-route] {min-height:56px;background:none;opacity:1;color:var(--app-muted)}
+  body.app-shell-ready .app-liquid-dock a[aria-current=page] {color:var(--berry)}
+  body .app-liquid-dock .app-dock-icon {position:relative;isolation:isolate}
+  body .app-liquid-dock a[aria-current=page] .app-dock-icon:before {
+    content:"";position:absolute;inset:-2px -11px;background:#f7e9e8;border-radius:16px;z-index:-1;
+  }
+  body.app-shell-ready .app-liquid-dock .app-dock-label {font-size:12px}
+  body.app-shell-ready .app-topbar-actions #appQuickAdd {color:var(--base);background:var(--fog);border:none}
+  body.app-shell-ready[data-app-route=today] .app-topbar-actions #appQuickAdd {color:white;background:none}
+  body.app-shell-ready[data-app-route=today] .app-topbar-actions {background:#17283b52;backdrop-filter:blur(16px)}
+  body.app-shell-ready .app-topbar {box-shadow:none}
+  body.app-shell-ready #toast {bottom:calc(12px + var(--nav-space))}
+  body.app-shell-ready.modal-open #toast {bottom:auto}
+  body .app-update-toast {bottom:calc(var(--nav-space) + 10px)}
+  body:is(.modal-open,.app-quick-open,.app-keyboard-open) .app-update-toast {visibility:hidden}
+  body .app-liquid-dock :focus-visible {outline-offset:-3px}
+  body.app-shell-ready :is(.modal-layer,.drawer-layer,.install-layer,.notification-layer,.app-quick-layer) {
+    padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
+  }
+  body.app-keyboard-open :is(.modal-layer,.drawer-layer,.install-layer,.notification-layer) {
+    top:var(--viewport-top,0px);height:var(--keyboard-height,100dvh);bottom:auto;
+  }
+  body.app-keyboard-open :is(.modal-layer,.drawer-layer,.notification-layer)>[role=dialog] {
+    max-height:calc(var(--keyboard-height,100dvh) - var(--safe-top) - 6px);
+  }
+  body.app-keyboard-open :is(input,textarea,select) {scroll-margin-block:62px 90px}
+  body[data-app-route=us]:has(.app-view--us[data-panel=cloudSync] #cloudAuthForm) {--nav-space:0px}
+  body[data-app-route=us]:has(.app-view--us[data-panel=cloudSync] #cloudAuthForm) :is(.app-topbar,.app-liquid-dock) {display:none}
+  body .app-view--us[data-panel=cloudSync]:has(#cloudAuthForm) .section-switch {margin:var(--safe-top) 0 10px;border:none}
+  body #cloudSync:has(#cloudAuthForm) {padding-bottom:var(--safe-bottom)}
+  body #cloudSync:has(#cloudAuthForm) #cloudStatusBadge {display:none}
+  body #cloudSync:has(#cloudAuthForm) .app-module-heading {padding:0;border:none;min-height:auto;margin:0 0 4px}
+  body #cloudSync:has(#cloudAuthForm) h2 {font-size:26px;font-weight:650}
+  body #cloudSync:has(#cloudAuthForm) #cloudBody {margin-top:6px}
+  body #cloudSync #cloudAuthForm {gap:14px;padding:0}
+  body #cloudSync .cloud-fields {gap:14px}
+  body #cloudSync .cloud-fields .field {margin:0;padding:0;font-size:14px;color:var(--base)}
+  body #cloudAuthForm .field input {border-radius:13px;border:1px solid #dce1e5;padding:12px 14px;height:48px}
+  body #cloudAuthForm .cloud-actions {gap:8px;margin-top:4px}
+  body #cloudAuthForm .cloud-actions button {min-height:46px;font-size:15px}
+  body #cloudAuthForm .cloud-actions .primary-button {border-radius:14px;background:var(--base);color:white;height:49px}
+  body #cloudAuthForm .cloud-form-intro small {font-size:14px;line-height:1.6;color:var(--app-muted)}
+}
+@media(max-width:899px) and (max-height:600px) {
+  body.app-shell-ready:not(.app-keyboard-open) {--nav-space:calc(56px + var(--safe-bottom))}
+  body.app-shell-ready .app-liquid-dock {height:calc(56px + var(--safe-bottom));padding-top:1px}
+  body.app-shell-ready .app-liquid-dock a[data-app-route] {min-height:48px;gap:1px}
+  body.app-shell-ready .app-topbar {padding-block:calc(4px + var(--safe-top)) 4px}
+  body .app-view--us[data-panel=cloudSync]:has(#cloudAuthForm) .section-switch {margin-bottom:0}
+  body #cloudAuthForm .cloud-form-intro {gap:6px}
+  body #cloudSync #cloudAuthForm {gap:10px}
+  body.app-shell-ready #eventForm .editor-actions {position:static}
+}
+
+/* A single cart entry with the live portion count. */
+body[data-table-role] .app-view--life .app-page-intro:not(.has-ticket) .app-page-intro-actions {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));gap:6px;padding:0 0 4px;
+}
+body[data-table-role] .app-view--life .app-page-intro-actions button {min-height:44px;padding:0 5px;font-weight:550}
+body[data-table-role] .app-view--life .app-page-intro:not(.has-ticket) .app-page-intro-actions button:not(.is-primary) {background:none;color:var(--mist)}
+body[data-table-role] .app-view--life .app-page-intro-actions #orderFab {display:inline-flex;min-width:0;position:static}
+body #menu .menu-toolbar {position:static;background:transparent;padding:6px 0}
+body #menu #menuFilters button {height:44px}
+body #menu #menuFilters button.is-active,body #menu .menu-toolbar .menu-tools #chefPick {background:var(--fog);color:var(--base)}
+body #menu #dishGrid .dish-stepper {padding:0;gap:0;z-index:4}
+body #menu #dishGrid .dish-stepper button {width:44px;height:44px;min-width:44px;color:var(--base);background:var(--fog)}
+body #menu #dishGrid .dish-heart {width:44px;height:44px}
+body #menu #dishGrid .dish-stepper:has(output:not([hidden])) button.dish-add {background:var(--base);color:#fff}
+body #menu #dishGrid .dish-stepper output {min-width:28px;color:var(--base)}
+@media(max-width:899px) and (min-height:601px) {
+  body[data-table-role] .app-view--life .app-page-intro:not(.has-ticket) {
+    position:sticky;top:calc(62px + var(--safe-top));z-index:15;background:var(--app-paper);
+  }
+  body[data-app-route=life].browsing-menu .app-workspace {scroll-padding-top:calc(120px + var(--safe-top))}
+}
+@media(max-width:589px) {
+  body .app-view--life #menu #dishGrid {margin-top:2px;gap:16px 14px}
+  body #menu #dishGrid .dish-card .dish-visual {aspect-ratio:1.43}
+}
+@media(max-height:760px) and (max-width:589px) {
+  body #menu #dishGrid .dish-card .dish-visual {aspect-ratio:1.6}
+  body .app-view--life #menu #dishGrid {row-gap:10px}
+  body #menu #dishGrid .dish-card .dish-copy {padding-top:5px}
+  body .app-view--life .section-switch {margin-bottom:4px}
+}
+
+/* A date strip, two editable meals and a compact seven-day overview. */
+body #menu #weeklyMenuCard .weekly-menu-head {
+  grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin:10px 0 16px;
+}
+body #menu #weeklyMenuCard .weekly-menu-actions {grid-template-columns:44px 50px 44px;gap:4px}
+body #menu #weeklyMenuCard .weekly-menu-actions button {
+  height:44px;display:grid;place-items:center;color:var(--base);background:#fff;
+  border:1px solid var(--app-line);border-radius:24px;font-size:17px;
+}
+body #menu #weeklyMenuCard .weekly-menu-actions #weeklyToday {font-size:14px}
+body #menu #weeklyMenuCard #weeklyToday:disabled {background:var(--fog);color:var(--mist);border-color:transparent}
+body #menu #weeklyMenuRange {display:block;line-height:1.6;margin-top:3px}
+body #menu #weeklyMenuGrid {display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+#weeklyMenuGrid .meal-dates {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-bottom:1px solid var(--app-line);padding:0 0 15px}
+#weeklyMenuGrid .meal-dates button {
+  display:grid;place-items:center;align-content:center;gap:3px;min-height:66px;padding:6px 0 3px;
+  border-radius:15px;border:0;background:none;font:500 13px/1.35 var(--sans);color:var(--app-muted);
+}
+#weeklyMenuGrid .meal-dates b {font-size:17px;font-weight:600;color:var(--base)}
+#weeklyMenuGrid .meal-dates i {height:6px;color:var(--berry);font:600 13px/6px var(--sans)}
+#weeklyMenuGrid .meal-dates button[aria-current] {background:var(--fog)}
+#weeklyMenuGrid .meal-dates button[aria-pressed=true] {background:var(--berry);color:white}
+#weeklyMenuGrid .meal-dates button[aria-pressed=true] :is(b,i) {color:white}
+body #weeklyMenuGrid .weekly-day {
+  display:grid;grid-template-columns:1fr;gap:10px;background:none;border:0;padding:16px 0 0;
+}
+body #weeklyMenuGrid .weekly-day header strong {font-size:18px;color:var(--base)}
+body #weeklyMenuGrid .weekly-day .weekly-slot {
+  width:100%;display:grid;grid-template-columns:46px minmax(0,1fr) 14px;gap:3px 13px;align-content:center;align-items:center;
+  text-align:left;padding:12px 16px;min-height:76px;background:white;border:1px solid var(--app-line);border-radius:17px;
+}
+body #weeklyMenuGrid .weekly-day .weekly-slot>span {
+  display:grid;place-items:center;min-height:44px;grid-row:1/3;
+  background:#fbf2e8;border-radius:14px;font-size:13px;color:#915e31;
+}
+body #weeklyMenuGrid .weekly-day .weekly-slot:last-child>span {background:var(--fog);color:var(--mist)}
+body #weeklyMenuGrid .weekly-day .weekly-slot:after {content:"›";grid-area:1/3/3;font-size:24px;color:var(--mist)}
+body #weeklyMenuGrid .weekly-day .weekly-slot strong {font:600 17px/1.45 var(--sans);color:var(--base)}
+body #weeklyMenuGrid .weekly-day .weekly-slot:not(.has-meal) strong {grid-row:1/3;font-size:16px;font-weight:500}
+body #weeklyMenuGrid .weekly-day .weekly-slot small {grid-column:2;overflow-wrap:anywhere;white-space:normal;font-size:13px}
+#weeklyMenuGrid .meal-hint {font:400 14px/1.65 var(--sans);color:var(--app-muted);margin:12px 0 18px}
+#weeklyMenuGrid .meal-cook {display:flex;gap:8px;margin:12px 0}
+#weeklyMenuGrid .meal-cook button,#menu #generateWeeklyShopping {
+  flex:1;min-height:46px;border:0;border-radius:14px;color:white;background:var(--base);font:550 15px var(--sans);
+}
+#menu #generateWeeklyShopping {width:100%;margin-top:8px;color:var(--base);background:var(--fog)}
+#weeklyMenuGrid .week-summary {border-top:1px solid var(--app-line);color:var(--base)}
+#weeklyMenuGrid .week-summary summary,#appSiteFooter .transfer-help summary {
+  padding:14px 0;min-height:48px;font:550 15px/1.5 var(--sans);cursor:pointer;
+}
+#weeklyMenuGrid .week-summary button {
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;
+  border:0;border-top:1px solid var(--app-line);padding:10px 0;background:none;color:var(--base);font:500 14px/1.5 var(--sans);
+}
+#weeklyMenuGrid .week-summary time {flex:none;color:var(--app-muted)}
+#weeklyMenuGrid .week-summary span {text-align:right;overflow-wrap:anywhere}
+@media(max-width:359px) {
+  body #menu #weeklyMenuCard .weekly-menu-actions {grid-template-columns:44px 44px 44px;gap:2px}
+  body #menu #weeklyMenuCard .weekly-menu-head {margin:0 0 9px}
+  #menu #weeklyMenuCard #weeklyMenuTitle {font-size:19px}
+  #weeklyMenuGrid .meal-dates {padding-bottom:9px}
+  body #weeklyMenuGrid .weekly-day {gap:7px;padding-top:10px}
+  body #weeklyMenuGrid .weekly-day .weekly-slot {padding:8px 12px;min-height:64px}
+}
+@media(min-width:650px) {
+  body #weeklyMenuGrid .weekly-day {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body #weeklyMenuGrid .weekly-day header {grid-column:1/-1}
+  body #menu #weeklyMenuCard {max-width:780px;margin-inline:auto}
+}
+.local-draft,#scheduleDrafts button {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;min-height:44px;
+  background:var(--fog);color:var(--mist);border:0;border-radius:12px;text-align:left;font:500 14px/1.5 var(--sans);
+}
+#scheduleDrafts button {width:100%;margin-bottom:9px;overflow-wrap:anywhere}
+.local-draft small {font-size:13px}
+.local-draft button {flex:none;min-height:44px;color:var(--berry);background:none;border:0;font-size:14px}
+#appSiteFooter .offline-state {display:grid;gap:1px;border-radius:14px;margin:14px 0 0;padding:13px 15px;background:var(--fog)}
+#appSiteFooter .offline-state b {color:var(--base);font:600 15px/1.6 var(--sans)}
+#appSiteFooter .offline-state small,#appSiteFooter .app-promo small {color:var(--app-muted)}
+#appSiteFooter #exportData,#appSiteFooter #installAppFooter {background:var(--base);color:white}
+#appSiteFooter :is(#importData,#offlineRetry,[data-app-action]) {background:var(--fog);color:var(--base)}
+#appSiteFooter .transfer-help {margin:6px 0 0;color:var(--mist)}
+#appSiteFooter .transfer-help ol,#installLayer #installSteps {text-align:left;margin:0 0 8px;padding:0 0 0 21px;font:400 15px/1.75 var(--sans);color:var(--app-ink-soft)}
+#appSiteFooter .transfer-help li+li,#installLayer #installSteps li+li {margin-top:6px}
+#installLayer .install-sheet {
+  background:var(--app-paper);color:var(--base);border:0;max-height:calc(100dvh - var(--safe-top) - 14px);overflow:auto;
+  border-radius:24px;padding:24px 22px max(20px,var(--safe-bottom));
+}
+#installLayer .install-sheet :is(.monogram,.kicker) {display:none}
+#installLayer #installTitle {font:650 23px/1.4 var(--sans);letter-spacing:0;color:var(--base)}
+#installLayer #installCopy {font:400 15px/1.65 var(--sans);color:var(--app-ink-soft);margin:12px 0}
+#installLayer #installTransfer {background:var(--fog);color:var(--mist);border-radius:12px;font:400 14px/1.65 var(--sans);padding:12px;margin:14px 0 12px;text-align:left}
+#installLayer .install-sheet button {width:100%;min-height:46px;font:550 15px var(--sans);color:var(--base);border-radius:14px}
+#installLayer .install-sheet #installNow {background:var(--base);color:white}
+
+#weeklyMenuGrid .weekly-day.is-today {box-shadow:none}
+body #weeklyMenuGrid .weekly-day.is-today header strong {color:var(--base)}
+body #menu #weeklyMenuCard #weeklyToday:disabled {opacity:1}
+#weeklyMenuGrid .week-summary summary,#appSiteFooter .transfer-help summary {list-style:none;display:flex;align-items:center;justify-content:space-between}
+#weeklyMenuGrid .week-summary summary::-webkit-details-marker,#appSiteFooter .transfer-help summary::-webkit-details-marker {display:none}
+#weeklyMenuGrid .week-summary summary:after,#appSiteFooter .transfer-help summary:after {
+  content:"";width:7px;height:7px;margin-right:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);
+}
+#weeklyMenuGrid .week-summary[open] summary:after,#appSiteFooter .transfer-help[open] summary:after {transform:rotate(225deg)}
+/* On short screens keep pictures beside names so the stepper stays in reach. */
+@media(max-width:589px) and (max-height:700px), (max-width:899px) and (max-height:500px) {
+  body .app-view--life #menu #dishGrid {grid-template-columns:1fr;gap:9px}
+  body #menu #dishGrid .dish-card {display:block;min-height:73px}
+  body #menu #dishGrid .dish-card .dish-open {display:grid;grid-template-columns:76px minmax(0,1fr);gap:11px;align-items:center;text-align:left}
+  body #menu #dishGrid .dish-card .dish-visual {width:76px;height:73px;border-radius:14px;aspect-ratio:auto}
+  body #menu #dishGrid .dish-card .dish-copy {gap:2px;align-self:stretch;justify-content:center;padding:2px 0}
+  body #menu #dishGrid .dish-title-row {padding-right:42px;min-height:22px}
+  body #menu #dishGrid .dish-foot {min-height:34px;margin:0}
+  body #menu #dishGrid .dish-heart {left:0;top:0;right:auto;width:44px;height:44px;box-shadow:none;background:radial-gradient(circle,#fffefcf7 48%,transparent 50%)}
+  body #menu #dishGrid .dish-stepper {bottom:0;right:0}
+  body #menu #dishGrid .dish-card:has(.dish-minus:not([hidden])) .dish-foot {min-height:44px}
+  body #menu #dishGrid .dish-card:has(.dish-minus:not([hidden])) .dish-title-row {padding-right:4px}
+}
+@media(min-width:590px) and (max-width:899px) and (max-height:500px) {
+  body.app-shell-ready .app-topbar {position:static}
+  body.app-shell-ready .app-main-content {padding-top:0}
+  body.app-shell-ready .app-workspace {scroll-padding-top:8px}
+  body .app-view--life .section-switch {margin-bottom:0}
+  body .app-view--life #menu #dishGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body #menu #weeklyMenuCard .weekly-menu-head {margin:0 0 4px}
+  #menu #weeklyMenuCard #weeklyMenuTitle {display:inline;font-size:18px}
+  body #menu #weeklyMenuCard #weeklyMenuRange {display:inline;margin-left:12px}
+  #weeklyMenuGrid .meal-dates {padding:0 0 5px}
+  #weeklyMenuGrid .meal-dates button {min-height:45px;display:flex;justify-content:center;gap:5px;padding:3px 0}
+  body #weeklyMenuGrid .weekly-day {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-top:7px}
+  body #weeklyMenuGrid .weekly-day header {display:none}
+  body #weeklyMenuGrid .weekly-day .weekly-slot {padding:7px 12px;min-height:62px}
+  body .app-liquid-dock a[aria-current=page] .app-dock-icon:before {inset:-3px -4px}
+}
+
+body .notification-layer :is(.notification-close,.notification-delete,.notification-toolbar button,.notification-foot button,.notification-state button) {min-height:44px;min-width:44px}
+body .notification-layer :is(.notification-toolbar button,.notification-foot button,.notification-state button) {font:550 14px/1.5 var(--sans)}
+body .notification-layer :is(.notification-toolbar span,.notification-state small,#notificationUnreadSummary) {font:400 14px/1.65 var(--sans);color:var(--app-muted)}
+body #notificationLayer .notification-state {min-height:0;padding:32px 16px}
+body #notificationLayer .notification-state button {background:var(--base);border:0;border-radius:14px;color:#fff;padding-inline:20px}
+
+#installLayer .install-sheet #closeInstall {display:flex;align-items:center;justify-content:center;border:none;text-decoration:none;color:var(--mist)}
+#installLayer #installNow[hidden]+#closeInstall {background:var(--base);color:white}
+#installLayer .install-sheet #closeInstall:after {display:none}
+#installLayer .install-sheet #installNow:not([hidden]) {display:flex;justify-content:center;align-items:center}
+#installLayer .install-sheet #installTitle {text-align:left}
+#installLayer #installCopy {text-align:left}
+body.app-shell-ready .local-draft {margin-bottom:10px}
+@media(max-height:600px) and (max-width:589px) {
+  body.app-shell-ready .app-main-content {padding-top:4px}
+  body .app-view--life .app-page-intro:not(.has-ticket) {margin-bottom:0}
+  body #menu .menu-toolbar {padding:0 0 3px}
+  body #menu #dishGrid .dish-card .dish-visual {height:70px}
+}
+
+@media(max-height:600px) and (max-width:589px) {
+  body .app-view--life #menu #dishGrid {row-gap:5px}
+}
+@media(min-width:590px) and (max-width:899px) and (max-height:500px) {
+  /* Let the thumb reach the list without scrolling past a full toolbar. */
+  body .app-view--life[data-panel=menu].is-active {
+    display:grid;grid-template-columns:clamp(254px,38%,308px) minmax(0,1fr);
+    column-gap:20px;grid-template-rows:auto auto 1fr;align-items:start;
+  }
+  body .app-view--life[data-panel=menu]>.section-switch {grid-area:1/1/2/3;margin:0 0 6px}
+  body .app-view--life[data-panel=menu]>.app-page-intro {grid-area:2/1;margin:0}
+  body .app-view--life[data-panel=menu] #menu {display:contents}
+  body .app-view--life[data-panel=menu] #menu .menu-toolbar {grid-area:3/1;gap:8px;position:sticky;top:8px;padding-top:4px}
+  body .app-view--life[data-panel=menu] #menu #menuFilters {overflow-x:auto;flex-wrap:nowrap;min-width:0}
+  body .app-view--life[data-panel=menu] #menu #menuEmpty {grid-area:2/2}
+  body .app-view--life[data-panel=menu] #menu #dishGrid {
+    grid-area:2/2/4;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:0;
+  }
+  body .app-view--life[data-panel=menu] #menu #dishGrid .dish-card {min-height:64px}
+  body .app-view--life[data-panel=menu] #menu #dishGrid .dish-card .dish-open {grid-template-columns:70px minmax(0,1fr)}
+  body .app-view--life[data-panel=menu] #menu #dishGrid .dish-card .dish-visual {height:64px;width:70px}
+  body .app-view--life[data-panel=menu] #menu #dishGrid .dish-card .dish-copy {align-self:center;padding:0 48px 0 0;min-height:60px}
+  body .app-view--life[data-panel=menu] #menu #dishGrid .dish-card .dish-title-row {padding:0}
+  body .app-view--life[data-panel=menu] #menu #dishGrid .dish-card .dish-foot {min-height:22px}
+  body #menu #dishGrid .dish-stepper {bottom:10px}
+  body .app-view--life[data-panel=menu] #menu #dishGrid .dish-card:has(.dish-minus:not([hidden])) .dish-copy {padding-right:122px}
+  body[data-table-role] .app-view--life .app-page-intro:not(.has-ticket) .app-page-intro-actions {grid-template-columns:repeat(auto-fit,minmax(79px,1fr));gap:3px}
+}
+
+/* Keep quantities, delete and submit separate in the order sheet. */
+body.app-shell-ready .close-button {width:44px;height:44px;color:var(--app-ink-soft);background:var(--soft)}
+body.app-shell-ready :is(.modal-backdrop,.drawer-backdrop,.app-quick-backdrop,.notification-backdrop){background:#16233462}
+#orderDrawer #orderLines .order-line {grid-template-columns:50px minmax(0,1fr) auto 44px;gap:7px;border-color:var(--app-line)}
+#orderDrawer #orderLines .order-line img {height:50px;width:50px}
+#orderDrawer #orderLines .order-line-copy small {color:var(--app-muted)}
+#orderDrawer #orderLines .line-quantity,#dishDialog .quantity-control {background:var(--soft);border:0}
+#orderDrawer #orderLines .line-quantity button,#dishDialog .quantity-control button,#orderDrawer #orderLines .line-remove {
+  width:44px;height:44px;min-width:44px;color:var(--base);font:500 20px/1 var(--sans);
+}
+#orderDrawer #orderLines .line-remove {color:var(--app-muted)}
+#orderSummary :is(#mealTime,#mealCook,#orderNote) {min-height:44px;background:white;color:var(--base);border:1px solid var(--app-line)}
+#orderSummary :is(#mealTime,#mealCook,#orderNote):focus {border-color:var(--mist);box-shadow:0 0 0 2px var(--fog)}
+#orderSummary #orderNote::placeholder {color:var(--app-muted)}
+#orderDrawer #orderSummary {padding-bottom:max(14px,var(--safe-bottom))}
+@media(max-width:359px) {
+  #orderDrawer #orderLines .order-line {grid-template-columns:40px minmax(0,1fr) auto 44px;gap:4px;padding:10px 0}
+  #orderDrawer #orderLines .order-line img {width:40px;height:40px}
+  #orderDrawer #orderLines .order-line-copy strong {font-size:14px}
+}
+@media(min-width:650px) and (max-width:899px) and (max-height:500px) {
+  #orderLayer #orderDrawer:not(.is-success):has(#orderSummary:not([hidden])) {
+    display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+    width:min(812px, calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right)));max-width:none;
+    height:100dvh;max-height:100dvh;bottom:0;right:env(safe-area-inset-right);top:auto;padding:0;border-radius:18px 0 0 18px;
+  }
+  body.app-keyboard-open #orderLayer #orderDrawer:not(.is-success):has(#orderSummary:not([hidden])) {max-height:var(--keyboard-height,100dvh)}
+  #orderLayer #orderDrawer>header {grid-column:1/-1;padding:6px 16px}
+  #orderLayer #orderDrawer h2 {font-size:21px}
+  #orderLayer #orderDrawer #orderBody {grid-column:1;min-height:0;max-height:none;overflow-y:auto;padding-inline:12px}
+  #orderDrawer #orderLines .order-line {padding:10px 0;gap:4px;grid-template-columns:44px minmax(0,1fr) auto 44px}
+  #orderDrawer #orderLines .order-line img {width:44px;height:44px}
+  #orderDrawer #orderLines .order-line-copy strong {font-size:14px}
+  #orderLayer #orderDrawer #orderSummary {grid-column:2;align-self:stretch;min-height:0;border:0;overflow-y:auto;padding-inline:16px}
+}
+body #notificationLayer .notification-panel {background:var(--app-paper);border:0}
+body #notificationLayer .notification-head h2 {font:650 23px/1.4 var(--sans);letter-spacing:0}
+body #notificationLayer .notification-state strong {font:600 18px/1.45 var(--sans)}
+body #notificationLayer .notification-state small {text-wrap:balance}
+body #notificationLayer .notification-state-mark {background:var(--fog);border:0;color:var(--mist)}
+body #notificationLayer .notification-state-mark svg {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.65}

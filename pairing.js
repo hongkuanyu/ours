@@ -3,6 +3,7 @@
   const pendingKey = 'ours-pending-invite';
   const $ = (selector) => document.querySelector(selector);
   const lifeIntro = $('.app-view--life .app-page-intro');
+  const orderButton = $('#orderFab');
   const table = document.createElement('div');
   table.className = 'our-table';
   $('#todayWeek').prepend(table);
@@ -140,13 +141,15 @@
       </div>
       <div class="app-page-intro-actions">
       ${action}
-      <button type="button" data-app-action="order" class="${action?'':'is-primary'}">点菜单</button>
+      <span data-order-position></span>
       ${!guest ? `<button type="button" data-app-action="shopping" class="shopping-link">买菜清单</button>` : ''}
       ${!guest ? '<button type="button" data-app-action="add-dish">添加菜谱</button>' : ''}
       ${ticket && stage === 'ready' ? '<button type="button" data-table-action="again">再点一次</button>' : ''}
 
       ${waiting ? '<button type="button" data-app-action="cloud">去邀请</button>' : ''}
       </div>`;
+    orderButton.classList.toggle('is-primary', !action);
+    lifeIntro.querySelector('[data-order-position]').replaceWith(orderButton);
     lifeIntro.dataset.ticket = order?.createdAt || '';
     lifeIntro.dataset.stage = stage;
   }

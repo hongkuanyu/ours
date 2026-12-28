@@ -102,13 +102,117 @@
   if (!weeklyMenu || typeof weeklyMenu !== 'object') weeklyMenu = { weekStart: dateToISO(startOfWeek(new Date())), slots: {} };
   if (!weeklyMenu.slots || typeof weeklyMenu.slots !== 'object') weeklyMenu.slots = {};
 
-  const weekDates = (weekStart = weeklyMenu.weekStart) => Array.from({ length: 7 }, (_, index) => addDays(parseDate(weekStart), index));
+  let shownWeek = dateToISO(startOfWeek(new Date()));
+  let selectedMealDay = todayISO();
+  let eventDraft, mealDraft;
+  const DRAFT_KEY = 'ours-form-drafts-v1';
+  const localDrafts = () => store.getJSON(DRAFT_KEY, {}) || {};
+  function bindLocalDraft(formId, discardId, afterRestore) {
+    const form = $(formId);
+    const fields = [...form.querySelectorAll('input:not([type="hidden"]),select,textarea')].filter(field => field.id);
+    const capture = () => Object.fromEntries(fields.map(field => [field.id, field.type === 'checkbox' ? field.checked : field.value]));
+    const bar = document.createElement('div');
+    bar.className = 'local-draft';
+    bar.hidden = true;
+    bar.innerHTML = '<small role="status"></small><button type="button">放弃草稿</button>';
+    form.prepend(bar);
+    const message = text => {
+      bar.hidden = !text;
+      bar.firstElementChild.textContent = text;
+    };
+    const fill = data => {
+      for (const field of fields) {
+        if (!Object.hasOwn(data, field.id)) continue;
+        if (field.type === 'checkbox') field.checked = data[field.id] === true;
+        else if (typeof data[field.id] === 'string') field.value = data[field.id];
+      }
+      afterRestore?.(data);
+    };
+    let key, initial, revision, dirty, failed;
+    function write(clear) {
+      const drafts = localDrafts();
+      if (clear) delete drafts[key];
+      else drafts[key] = { fields: capture(), revision, saved: Date.now() };
+      if (!Object.keys(drafts).length) {
+        window.OURS_DEVICE.removeItem(DRAFT_KEY);
+        return true;
+      }
+      return store.setJSON(DRAFT_KEY, drafts);
+    }
+    function clear() {
+      if (key && dirty && !write(true)) return false;
+      failed = dirty = false;
+      message('');
+      return true;
+    }
+    function persist() {
+      if (!key) return;
+      if (JSON.stringify(capture()) === JSON.stringify(initial)) return clear();
+      dirty = true;
+      failed = !write(false);
+      message(failed ? '存储空间不足，离开会丢失草稿' : '草稿已保存在本机');
+    }
+    function discard() {
+      if (!dirty) return true;
+      if (!window.confirm('放弃这份未提交的草稿吗？')) return false;
+      if (!clear()) return false;
+      fill(initial);
+      return true;
+    }
+    bar.lastElementChild.onclick = discard;
+    form.addEventListener('input', persist);
+    form.addEventListener('change', persist);
+    return {
+      load(id, version) {
+        key = id;
+        initial = capture();
+        revision = version || '';
+        failed = dirty = false;
+        message('');
+        const draft = localDrafts()[key];
+        if (!draft?.fields) return;
+        dirty = true;
+        fill(draft.fields);
+        revision = draft.revision || '';
+        message(revision !== (version || '') ? '已恢复草稿，原记录已有更新' : '已恢复本机草稿');
+      },
+      changed: current => revision !== (current || ''),
+      leave(event) {
+        if (event?.currentTarget?.id === discardId.slice(1)) return discard();
+        if (failed) return window.confirm('草稿未能保存。仍要离开吗？');
+        if (dirty) api.toast('已保留本机草稿。');
+        return true;
+      },
+      clear,
+    };
+  }
+
+  function renderDraftLinks() {
+    const list = $('#scheduleDrafts');
+    const rows = Object.entries(localDrafts()).filter(([id, draft]) => id.startsWith('new:') && draft?.fields)
+      .sort((a,b) => b[1].saved - a[1].saved);
+    list.hidden = !rows.length;
+    list.innerHTML = rows.map(([id, {fields}]) => `<button type="button" data-continue-date="${escapeHTML(id.slice(4))}">继续草稿 · ${escapeHTML(fields.eventDate)} ${escapeHTML(fields.eventTitle || '未命名约会')}</button>`).join('');
+  }
+  const weekDates = (weekStart = shownWeek) => Array.from({ length: 7 }, (_, index) => addDays(parseDate(weekStart), index));
   const nextEvent = () => events.filter((event) => ['planned', 'confirmed'].includes(event.status) && event.date >= todayISO()).sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`))[0] || null;
   const eventStatusLabel = (event) => STATUS_LABELS[event.status] || '待计划';
 
   function saveEvents() { return store.setJSON(EVENTS_KEY, events); }
   function saveReminderSettings() { return store.setJSON(REMINDERS_KEY, reminderSettings); }
-  function saveWeeklyMenu() { return store.setJSON(WEEKLY_MENU_KEY, weeklyMenu); }
+  function saveWeeklySlotChange(key, slot) {
+    const current = store.getJSON(WEEKLY_MENU_KEY, weeklyMenu);
+    const slots = {...current?.slots};
+    if (mealDraft.changed(slots[key]?.updatedAt) && !window.confirm('这餐在你编辑时有了变化。仍然用这次操作替换它吗？')) return false;
+    if (slot) slots[key] = slot;
+    else delete slots[key];
+    if (!store.setJSON(WEEKLY_MENU_KEY, {...current, slots})) {
+      api.toast('保存失败，请检查本机存储空间。');
+      return false;
+    }
+    document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'menu' } }));
+    return true;
+  }
 
   function migrateLegacyNextMeeting() {
     const legacyDate = store.getJSON('ours-next-meeting-v1', null);
@@ -241,13 +345,19 @@
     $('.event-advanced').open = hasAdvancedDetails;
     toggleEventTimeFields();
     $('#eventFormFeedback').textContent = '';
+    const key = event ? 'edit:' + id : prefill.todoId ? 'todo:' + prefill.todoId
+      : prefill.wishId ? 'wish:' + prefill.wishId : prefill.title ? 'copy:' + prefill.title + prefill.date
+      : 'new:' + $('#eventDate').value;
+    eventDraft.load(key, event?.updatedAt);
     api.openDialog($('#eventEditorLayer'), $('.event-editor'));
     $('#eventEditor').scrollTop=0;
     window.setTimeout(() => {
       if ($('#eventEditor').classList.contains('is-open')) $('#eventTitle').focus({ preventScroll: true });
     }, 80);
   }
-  function closeEventEditor() {
+  function closeEventEditor(event) {
+    if (!eventDraft.leave(event)) return;
+    renderDraftLinks();
     api.closeDialog($('#eventEditorLayer'), $('.event-editor'));
   }
 
@@ -293,6 +403,8 @@
     }
     const snapshot = events.map((item) => ({ ...item }));
     const index = events.findIndex((item) => item.id === record.id);
+    if ($('#eventId').value && eventDraft.changed(events[index]?.updatedAt)
+      && !window.confirm('这条约会已在其他地方更改或删除。仍要保存这份草稿吗？')) return;
     if (index >= 0) events[index] = record;
     else events.push(record);
     if (!saveEvents()) {
@@ -310,6 +422,7 @@
       }
     }
     calendarDate=parseDate(record.date); selectedDay=record.date;
+    eventDraft.clear();
     closeEventEditor();
     syncNextMeeting();
     renderSchedule();
@@ -330,6 +443,7 @@
       api.toast('删除失败，请检查浏览器存储空间。');
       return;
     }
+    if ($('#eventId').value === id) eventDraft.clear();
     closeEventEditor();
     syncNextMeeting();
     renderSchedule();
@@ -443,11 +557,11 @@
   }
   const icsDate = (date) => (date instanceof Date ? dateToISO(date) : String(date).slice(0, 10)).replace(/-/g, '');
   const icsTime = (date, time) => `${icsDate(date)}T${String(time || '09:00').replace(':', '')}00`;
-  const icsEscape = (text) => String(text || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+  const icsEscape = (text) => String(text || '').replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
   const icsStamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
   function eventIcsLines(event) {
-    const lines = ['BEGIN:VEVENT', `UID:${event.id}@ours.local`, `DTSTAMP:${icsStamp()}`];
+    const lines = ['BEGIN:VEVENT', `UID:${icsEscape(event.id)}@ours.local`, `DTSTAMP:${icsStamp()}`];
     if (event.allDay) lines.push(`DTSTART;VALUE=DATE:${icsDate(event.date)}`);
     else {
       lines.push(`DTSTART:${icsTime(event.date, event.startTime || '09:00')}`);
@@ -457,20 +571,36 @@
     if (event.placeName || event.address) lines.push(`LOCATION:${icsEscape([event.placeName, event.address].filter(Boolean).join(' '))}`);
     if (event.notes) lines.push(`DESCRIPTION:${icsEscape(event.notes)}`);
     lines.push(`STATUS:${event.status === 'cancelled' ? 'CANCELLED' : event.status === 'confirmed' ? 'CONFIRMED' : 'TENTATIVE'}`);
-    if (event.reminderEnabled) event.reminderDays.forEach((days) => {
-      lines.push('BEGIN:VALARM', `TRIGGER:-P${days}D`, 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(event.title)}`, 'END:VALARM');
-    });
+    if (event.reminderEnabled) lines.push(...alarmLines(event.title, event.reminderDays));
     lines.push('END:VEVENT');
     return lines;
   }
 
-  function annualIcsLines(title, date, uidValue) {
-    return ['BEGIN:VEVENT', `UID:${uidValue}@ours.local`, `DTSTAMP:${icsStamp()}`, `DTSTART;VALUE=DATE:${icsDate(date)}`, 'RRULE:FREQ=YEARLY', `SUMMARY:${icsEscape(title)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT'];
+  function alarmLines(title, days) {
+    return normalizeDays(days).flatMap(n => [
+      'BEGIN:VALARM', `TRIGGER:${n ? '-P' + n + 'D' : 'PT0S'}`,
+      'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(title)}`, 'END:VALARM',
+    ]);
+  }
+
+  function foldIcs(line) {
+    let row = '', size = 0;
+    for (const char of line) {
+      const n = char.codePointAt(0);
+      const bytes = n < 128 ? 1 : n < 2048 ? 2 : n < 65536 ? 3 : 4;
+      if (size + bytes > 75) {
+        row += '\r\n ';
+        size = 1;
+      }
+      row += char;
+      size += bytes;
+    }
+    return row;
   }
 
   function downloadIcs(filename, eventLines) {
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//OURS//Private Calendar//CN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...eventLines, 'END:VCALENDAR'];
-    const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    const blob = new Blob([lines.map(foldIcs).join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -490,50 +620,94 @@
 
   function exportReminderCalendar() {
     const lines = [];
+    const settings = reminderSettings;
     const profile = store.getJSON('ours-profile-v1', {}) || {};
     const start = profile.relationshipStart ? parseDate(profile.relationshipStart) : null;
-    if(start) lines.push(...annualIcsLines('恋爱纪念日', annualDate(start.getMonth()+1,start.getDate()), 'anniversary'));
-    for(const b of window.OURS_PROFILE.birthdays(profile))lines.push(...annualIcsLines(b.title,annualDate(b.month,b.day),b.id));
-    events.filter((event) => ['planned', 'confirmed'].includes(event.status)).forEach((event) => lines.push(...eventIcsLines(event)));
-    api.getWishes().filter((wish) => !wish.done && wish.date).forEach((wish) => {
-      lines.push('BEGIN:VEVENT', `UID:wish-${wish.id}@ours.local`, `DTSTAMP:${icsStamp()}`, `DTSTART;VALUE=DATE:${icsDate(wish.date)}`, `SUMMARY:${icsEscape(wish.title)}`, 'END:VEVENT');
-    });
-    if (reminderSettings.todos?.enabled) {
-      const todos = store.getJSON(TODOS_KEY, []);
-      if (Array.isArray(todos)) todos.filter((todo) => todo && todo.status !== 'done' && todo.dueDate).forEach((todo) => {
-        lines.push('BEGIN:VEVENT', `UID:todo-${todo.id}@ours.local`, `DTSTAMP:${icsStamp()}`, `DTSTART;VALUE=DATE:${icsDate(todo.dueDate)}`, `SUMMARY:${icsEscape(todo.title)}`);
-        if (todo.notes) lines.push(`DESCRIPTION:${icsEscape(todo.notes)}`);
-        reminderSettings.todos.days.forEach((days) => lines.push('BEGIN:VALARM', `TRIGGER:-P${days}D`, 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(todo.title)}`, 'END:VALARM'));
-        lines.push('END:VEVENT');
-      });
+    const add = (id, title, date, days, note, yearly = false) => {
+      if (!date) return;
+      lines.push('BEGIN:VEVENT', `UID:${icsEscape(id)}@ours.local`, `DTSTAMP:${icsStamp()}`,
+        `DTSTART;VALUE=DATE:${icsDate(date)}`, `SUMMARY:${icsEscape(title)}`, 'TRANSP:TRANSPARENT');
+      if (yearly) lines.push('RRULE:FREQ=YEARLY');
+      if (note) lines.push(`DESCRIPTION:${icsEscape(note)}`);
+      lines.push(...alarmLines(title, days), 'END:VEVENT');
+    };
+    if (start && settings.anniversary.enabled) {
+      add('anniversary', '恋爱纪念日', annualDate(start.getMonth()+1, start.getDate()), settings.anniversary.days, '', true);
     }
-    reminderSettings.custom.filter((item) => item.enabled !== false).forEach((item) => {
-      lines.push('BEGIN:VEVENT', `UID:${item.id}@ours.local`, `DTSTAMP:${icsStamp()}`, `DTSTART;VALUE=DATE:${icsDate(item.date)}`, `SUMMARY:${icsEscape(item.title)}`);
-      if (item.note) lines.push(`DESCRIPTION:${icsEscape(item.note)}`);
-      lines.push('END:VEVENT');
-    });
+    if (settings.birthday.enabled) {
+      for (const b of window.OURS_PROFILE.birthdays(profile)) {
+        add(b.id, b.title, annualDate(b.month, b.day), settings.birthday.days, '', true);
+      }
+    }
+    const next = settings.nextMeeting.enabled ? nextEvent() : null;
+    for (const event of events) {
+      if (!['planned','confirmed'].includes(event.status)) continue;
+      if (settings.events.enabled && event.reminderEnabled) lines.push(...eventIcsLines(event));
+      else if (event === next) lines.push(...eventIcsLines({...event, reminderEnabled:true, reminderDays:settings.nextMeeting.days}));
+    }
+    if (settings.wishes.enabled) {
+      for (const wish of api.getWishes()) {
+        if (!wish.done) add('wish-' + wish.id, wish.title, wish.date, settings.wishes.days);
+      }
+    }
+    if (settings.todos.enabled) {
+      const todos = store.getJSON(TODOS_KEY, []);
+      if (Array.isArray(todos)) for (const todo of todos) {
+        if (todo && todo.status !== 'done') add('todo-' + todo.id, todo.title, todo.dueDate, settings.todos.days, todo.notes);
+      }
+    }
+    for (const item of settings.custom) {
+      if (item.enabled !== false) add(item.id, item.title, item.date, item.days, item.note);
+    }
+    if (!lines.length) return api.toast('没有已开启的提醒可导出。');
     downloadIcs(`OURS-reminders-${todayISO()}.ics`, lines);
-    api.toast('提醒日历已经导出，可在系统日历中继续设置通知。');
+    api.toast('已导出提醒，请在系统日历中导入并检查通知。');
   }
+
   function renderWeeklyMenu() {
     const grid = $('#weeklyMenuGrid');
     if (!grid) return;
     const current = weekDates();
-    const range = `${formatDate(current[0]).replace(/周.*$/, '')} — ${formatDate(current[6])}`;
-    $('#weeklyMenuRange').textContent = `${range} · 午餐与晚餐`;
+    const start = current[0], end = current[6];
+    const delta = dayDiff(start, startOfWeek(new Date())) / 7;
+    $('#weeklyMenuTitle').textContent = ({'-1':'上周菜单', 0:'本周菜单', 1:'下周菜单'})[delta] || '一周菜单';
+    $('#weeklyMenuRange').textContent = `${start.getFullYear() !== new Date().getFullYear() ? start.getFullYear() + '年' : ''}${start.getMonth()+1}月${start.getDate()}日 — ${end.getMonth()+1}月${end.getDate()}日`;
+    $('#weeklyToday').disabled = selectedMealDay === todayISO();
     const dishes = api.allDishes();
-    grid.innerHTML = current.map((date) => {
-      const iso = dateToISO(date);
-      const dayMeals = Object.entries(MEALS).map(([meal, label]) => {
-        const slot = weeklyMenu.slots[`${iso}|${meal}`];
-        const dish = slot?.dishId ? dishes.find((item) => item.id === slot.dishId) : null;
-        const name = slot?.tempName || dish?.name || '';
-        return `<button class="weekly-slot ${name ? 'has-meal' : ''}" type="button" data-weekly-slot="${iso}|${meal}">
-          <span>${label}</span><strong>${escapeHTML(name || '＋ 安排')}</strong>${slot ? `<small>${escapeHTML(String(slot.servings || 2))} 人${slot.note ? ` · ${escapeHTML(slot.note)}` : ''}</small>` : ''}
-        </button>`;
-      }).join('');
-      return `<article class="weekly-day ${iso === todayISO() ? 'is-today' : ''}" data-week-date="${iso}"><header><strong>${DAY_NAMES[date.getDay()]}</strong><time>${date.getMonth() + 1}/${date.getDate()}</time></header>${dayMeals}</article>`;
+    const recipe = slot => slot?.dishId && dishes.find(dish => dish.id === slot.dishId);
+    const mealName = slot => slot?.tempName || recipe(slot)?.name || (slot ? '菜谱已移除' : '');
+    const dayKeys = current.map(dateToISO);
+    const slots = dayKeys.flatMap(date => Object.keys(MEALS).map(type => weeklyMenu.slots[`${date}|${type}`]));
+    const hasShopping = slots.some(slot => slot?.tempIngredients?.length || recipe(slot)?.ingredients?.length);
+    const summaryOpen = grid.querySelector('details')?.open;
+    const dayButtons = current.map((date, i) => {
+      const iso = dayKeys[i], isToday = iso === todayISO();
+      const count = Object.keys(MEALS).filter(type => weeklyMenu.slots[`${iso}|${type}`]).length;
+      return `<button type="button" data-menu-day="${iso}" aria-label="${formatDate(date)}，已安排 ${count} 餐" aria-pressed="${iso === selectedMealDay}" ${isToday ? 'aria-current="date"' : ''}>
+        <span>${isToday ? '今' : DAY_NAMES[date.getDay()].slice(-1)}</span><b>${date.getDate()}</b><i aria-hidden="true">${'•'.repeat(count)}</i></button>`;
     }).join('');
+    const recipes = [];
+    const dayMeals = Object.entries(MEALS).map(([type, label]) => {
+      const key = `${selectedMealDay}|${type}`;
+      const slot = weeklyMenu.slots[key];
+      const dish = recipe(slot);
+      if (dish) recipes.push({label, type});
+      return `<button class="weekly-slot ${slot ? 'has-meal' : ''}" type="button" data-weekly-slot="${key}">
+        <span>${label}</span><strong>${escapeHTML(mealName(slot) || '＋ 安排' + label)}</strong>
+        ${slot ? `<small>${escapeHTML(String(slot.servings || 2))} 人${slot.note ? ` · ${escapeHTML(slot.note)}` : ''}</small>` : ''}
+      </button>`;
+    }).join('');
+    const overview = dayKeys.map(iso => {
+      const names = Object.keys(MEALS).map(type => mealName(weeklyMenu.slots[`${iso}|${type}`]) || '未安排');
+      return `<button type="button" data-menu-day="${iso}"><time>${formatDate(iso)}</time><span>${names.map(escapeHTML).join(' · ')}</span></button>`;
+    }).join('');
+    const cook = recipes.map(({label,type}, index) => `<button type="button" ${index === 0 ? 'id="openTodayCooking"' : ''} data-cook-meal="${type}">做${label}</button>`).join('');
+    grid.innerHTML = `<div class="meal-dates" role="group" aria-label="选择用餐日期">${dayButtons}</div>
+      <article class="weekly-day ${selectedMealDay === todayISO() ? 'is-today' : ''}" data-week-date="${selectedMealDay}">
+        <header><strong aria-live="polite">${formatDate(selectedMealDay)}</strong></header>${dayMeals}</article>
+      ${cook ? `<div class="meal-cook">${cook}</div>` : '<p class="meal-hint">选好菜谱，就可以在这里开始做饭。</p>'}
+      <details class="week-summary" ${summaryOpen ? 'open' : ''}><summary>整周安排 · ${slots.filter(Boolean).length} 餐</summary>${overview}</details>`;
+    $('#generateWeeklyShopping').hidden = !hasShopping;
   }
 
   function openWeeklySlot(key) {
@@ -549,10 +723,12 @@
     $('#weeklyServings').value = String(slot.servings || 2);
     $('#weeklyMealNote').value = slot.note || '';
     $('#removeWeeklySlot').hidden = !weeklyMenu.slots[key];
+    mealDraft.load('meal:' + key, slot.updatedAt);
     api.openDialog($('#weeklySlotLayer'), $('.weekly-slot-dialog'));
   }
 
-  function closeWeeklySlot() {
+  function closeWeeklySlot(event) {
+    if (!mealDraft.leave(event)) return;
     api.closeDialog($('#weeklySlotLayer'), $('.weekly-slot-dialog'));
   }
 
@@ -563,23 +739,25 @@
     const dishId = $('#weeklyDishSelect').value;
     const tempName = $('#weeklyTempDish').value.trim();
     if (!dishId && !tempName) { api.toast('请选择一道菜，或写下临时菜品。'); return; }
-    weeklyMenu.slots[key] = {
+    const slot = {
       dishId, tempName: dishId ? '' : tempName,
       tempIngredients: (dishId ? '' : $('#weeklyTempIngredients').value).split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
       servings: Math.max(1, Number($('#weeklyServings').value) || 2),
       note: $('#weeklyMealNote').value.trim(), updatedAt: new Date().toISOString(),
     };
-    if (!saveWeeklyMenu()) { api.toast('本周菜单保存失败，请检查存储空间。'); return; }
+    if (!saveWeeklySlotChange(key, slot)) return;
+    mealDraft.clear();
     closeWeeklySlot();
     renderWeeklyMenu();
     renderHomeWeek();
-    api.toast('这一餐已经写进本周菜单。');
+    api.toast('这一餐已安排。');
   }
 
   function removeWeeklySlot() {
     const key = $('#weeklySlotKey').value;
-    delete weeklyMenu.slots[key];
-    saveWeeklyMenu();
+    if (mealDraft.changed(weeklyMenu.slots[key]?.updatedAt) === false && !confirm('移除这餐安排吗？')) return;
+    if (!saveWeeklySlotChange(key, null)) return;
+    mealDraft.clear();
     closeWeeklySlot();
     renderWeeklyMenu();
     renderHomeWeek();
@@ -587,9 +765,8 @@
   }
 
   function changeWeek(offset) {
-    const start = addDays(parseDate(weeklyMenu.weekStart), offset * 7);
-    weeklyMenu.weekStart = dateToISO(start);
-    saveWeeklyMenu();
+    selectedMealDay = offset ? dateToISO(addDays(parseDate(selectedMealDay), offset * 7)) : todayISO();
+    shownWeek = dateToISO(startOfWeek(parseDate(selectedMealDay)));
     renderWeeklyMenu();
   }
 
@@ -607,15 +784,11 @@
     renderHomeWeek();
   }
 
-  function startTodayCooking() {
-    const iso = todayISO();
-    const dishes = api.allDishes();
-    const dishId = Object.keys(MEALS).map((meal) => weeklyMenu.slots[`${iso}|${meal}`]?.dishId).find(Boolean);
-    const dish = dishes.find((item) => item.id === dishId);
-    if (!dish) { api.toast('今天还没有安排可做的现有菜谱。'); return; }
-    window.OURS_APP?.openDish?.(dish.id);
-    window.setTimeout(() => window.OURS_SECOND_PASS_API?.openCookingMode?.(dish.id), 260);
+  function startMealCooking(type) {
+    const slot = weeklyMenu.slots[selectedMealDay + '|' + type];
+    if (slot?.dishId) window.OURS_SECOND_PASS_API?.openCookingMode(slot.dishId);
   }
+
   function homeUpcomingEvent() {
     return nextEvent();
   }
@@ -776,9 +949,21 @@
   function openSearchResult(button) {
     const type = button.dataset.searchType;
     const id = button.dataset.searchId;
+    if (type === 'dish' || type === 'cooking') {
+      const search = $('#searchLayer');
+      const dish = type === 'dish' ? id : button.dataset.searchDish;
+      // Retain the results, scroll offset and filters beneath the recipe.
+      const opened = window.OURS_APP?.openDish?.(dish, restore => {
+        if (!restore) return closeSearch();
+        search.hidden = false;
+        document.body.classList.add('modal-open');
+        button.focus({preventScroll:true});
+      });
+      if (opened) search.hidden = true;
+      return;
+    }
     closeSearch();
     if (type === 'memory') api.openMemoryById(id);
-    if (type === 'dish') window.OURS_APP?.openDish?.(id);
     if (type === 'event') window.setTimeout(() => openEventEditor(id), 120);
     if (['todo','gift','preference'].includes(type)) {
       const section={todo:'sharedTodos',gift:'giftShelf',preference:'preferenceShelf'}[type];
@@ -793,11 +978,18 @@
       }));
     }
     if (type === 'wish') document.dispatchEvent(new CustomEvent('ours:focus-wish', { detail: { id } }));
-    if (type === 'cooking') window.OURS_APP?.openDish?.(button.dataset.searchDish);
     if(type==='note') document.dispatchEvent(new CustomEvent('ours:focus-note',{detail:{id}}));
   }
   function bindSchedule() {
-    $('#addEvent')?.addEventListener('click', () => openEventEditor());
+    eventDraft = bindLocalDraft('#eventForm', '#cancelEventEditor', data => {
+      toggleEventTimeFields();
+      if (data.eventBudget || data.eventActualCost || data.eventPrepItems || data.eventWishSelect) $('.event-advanced').open = true;
+    });
+    $('#scheduleDrafts').onclick = e => {
+      const date = e.target.closest('[data-continue-date]')?.dataset.continueDate;
+      if (date) openEventEditor(null, {date});
+    };
+    $('#addEvent')?.addEventListener('click', () => openEventEditor(null, scheduleView === 'calendar' ? {date:selectedDay} : {}));
     $('#openReminders')?.addEventListener('click', () => { renderReminders(); api.openDialog($('#remindersLayer'), $('.reminders-dialog')); });
     $('#openRemindersFromHome')?.addEventListener('click', () => { renderReminders(); api.openDialog($('#remindersLayer'), $('.reminders-dialog')); });
     $('#closeEventEditor')?.addEventListener('click', closeEventEditor);
@@ -854,7 +1046,20 @@
   }
 
   function bindWeeklyMenu() {
+    mealDraft = bindLocalDraft('#weeklySlotForm', '#cancelWeeklySlot');
     $('#weeklyMenuGrid')?.addEventListener('click', (event) => {
+      const day = event.target.closest('[data-menu-day]');
+      if (day) {
+        selectedMealDay = day.dataset.menuDay;
+        const fromSummary = day.closest('details');
+        renderWeeklyMenu();
+        const selected = $('.meal-dates [aria-pressed="true"]');
+        selected.focus({ preventScroll: true });
+        if (fromSummary) selected.scrollIntoView({ block: 'center' });
+        return;
+      }
+      const cook = event.target.closest('[data-cook-meal]');
+      if (cook) return startMealCooking(cook.dataset.cookMeal);
       const slot = event.target.closest('[data-weekly-slot]');
       if (slot) openWeeklySlot(slot.dataset.weeklySlot);
     });
@@ -864,7 +1069,7 @@
     $('#weeklySlotForm')?.addEventListener('submit', saveWeeklySlot);
     $('#removeWeeklySlot')?.addEventListener('click', removeWeeklySlot);
     $('#generateWeeklyShopping')?.addEventListener('click', generateWeeklyShopping);
-    $('#openTodayCooking')?.addEventListener('click', startTodayCooking);
+    $('#weeklyToday')?.addEventListener('click', () => changeWeek(0));
     $('#weeklyPrevWeek')?.addEventListener('click', () => changeWeek(-1));
     $('#weeklyNextWeek')?.addEventListener('click', () => changeWeek(1));
   }
@@ -890,7 +1095,7 @@
         if (action === 'event') { const next = homeUpcomingEvent(); if (next) openEventEditor(next.id); else openEventEditor(); }
         if (action === 'relationship') { window.OURS_RELATIONSHIP_LOG?.openList(); }
         if (action === 'reminders') { renderReminders(); api.openDialog($('#remindersLayer'), $('.reminders-dialog')); }
-        if (action === 'weekly') window.OURS_APP_SHELL.navigate('life','weeklyMenuCard');
+        if (action === 'weekly') { changeWeek(0); window.OURS_APP_SHELL.navigate('life','weeklyMenuCard'); }
         if (action === 'shopping') { api.renderShopping?.(); api.openDialog($('#shoppingLayer'), $('#shoppingDrawer')); }
         if (action === 'wish') window.OURS_APP_SHELL.navigate('plans','wishes');
         if (action === 'memory') { const memory = api.getAllMemories().find((item) => !item.seed || item.updatedAt); if (memory) api.openMemoryById(memory.id); else api.openMemoryEditor(); }
@@ -1010,7 +1215,7 @@
   const activeRoute = () => window.OURS_APP_SHELL?.currentRoute?.() || 'today';
   function renderVisibleLifeTools(route = activeRoute()) {
     if (route === 'today') renderHomeWeek();
-    if (route === 'plans') renderSchedule();
+    if (route === 'plans') { renderSchedule(); renderDraftLinks(); }
     if (route === 'life') renderWeeklyMenu();
     if (!$('#remindersLayer')?.hidden) renderReminders();
     if(route==='us')showBackupInfo();
@@ -1020,7 +1225,7 @@
     events = loadEvents();
     reminderSettings = loadReminderSettings();
     const storedMenu = store.getJSON(WEEKLY_MENU_KEY, null);
-    if (storedMenu && typeof storedMenu === 'object') weeklyMenu = storedMenu;
+    weeklyMenu = storedMenu?.slots && typeof storedMenu.slots === 'object' ? storedMenu : { weekStart: dateToISO(startOfWeek(new Date())), slots: {} };
     syncEventMemoryLinks();
   }
 

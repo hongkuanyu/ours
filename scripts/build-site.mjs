@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { transform } from 'esbuild';
 
 const root = process.cwd();
-const outDir = path.resolve(root, '_site');
+const preview = process.argv.includes('--preview');
+const outDir = path.resolve(root, preview ? 'output/pwa' : '_site');
 if (!outDir.startsWith(root + path.sep)) throw new Error('Refusing to write outside workspace');
 
 const cssFiles = [
@@ -39,7 +40,11 @@ const cssBuilt = await transform(cssSource, {
 });
 fs.writeFileSync(path.join(outDir, 'bundle.css'), cssBuilt.code, 'utf8');
 
-const jsSource = jsFiles.map((file) => `/* ${file} */\n${fs.readFileSync(file, 'utf8')}`).join('\n;\n');
+const localOnly = new Set(['notification-center.js','cloud-config.js','node_modules/qrcode-generator/dist/qrcode.js']);
+const sources = preview ? jsFiles.filter(file => !localOnly.has(file))
+  .map(file => file === 'cloud-sync.js' ? 'scripts/preview-local.js' : file) : jsFiles;
+const jsSource = sources.map((file) => `/* ${file} */\n${fs.readFileSync(file, 'utf8')}`).join('\n;\n');
+if (preview && /supabase\.co|ours_push_record/.test(jsSource)) throw Error('Unexpected cloud code in preview');
 const jsBuilt = await transform(jsSource, {
   loader: 'js',
   minifyWhitespace: true,
@@ -55,6 +60,10 @@ execFileSync(process.execPath, ['--check', path.join(outDir, 'bundle.js')], { st
 let html = fs.readFileSync('index.html', 'utf8');
 const cssPattern = new RegExp(`\\s*<link rel="stylesheet" href="(?:${cssFiles.map((file) => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})"\\s*\\/>`, 'g');
 const scriptPattern = new RegExp(`\\s*<script src="(?:${jsFiles.map((file) => file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})" defer><\\/script>`, 'g');
+if (preview) {
+  html = html.replace('<title>OURS', '<title>本机预览 · OURS')
+    .replace('<meta charset="UTF-8" />', '<meta charset="UTF-8" />\n  <meta http-equiv="Content-Security-Policy" content="default-src \'self\'; connect-src \'self\'; img-src \'self\' data: blob:; style-src \'self\' \'unsafe-inline\'; worker-src \'self\' blob:; object-src \'none\'; form-action \'none\'" />');
+}
 html = html.replace(cssPattern, '');
 html = html.replace(scriptPattern, '');
 html = html.replace('  <meta name="apple-mobile-web-app-status-bar-style" content="default" />', '  <meta name="apple-mobile-web-app-status-bar-style" content="default" />\n  <link rel="stylesheet" href="bundle.css" />');
@@ -64,6 +73,11 @@ fs.writeFileSync(path.join(outDir, 'index.html'), html, 'utf8');
 
 for (const file of ['manifest.webmanifest', 'robots.txt', '.nojekyll']) {
   if (fs.existsSync(file)) fs.copyFileSync(file, path.join(outDir, file));
+}
+if (preview) {
+  const file = path.join(outDir, 'manifest.webmanifest');
+  const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({...manifest, name:'OURS · 本机预览', short_name:'OURS 预览'}, null, 2));
 }
 copyTree(path.resolve(root, 'assets'), path.join(outDir, 'assets'));
 
@@ -82,6 +96,7 @@ collectAssets(path.join(outDir, 'assets'));
 assetFiles.sort();
 const bundleFiles = ['bundle.css', 'bundle.js'];
 const hash = crypto.createHash('sha256');
+hash.update(fs.readFileSync('service-worker.js'));
 for (const file of [...bundleFiles, 'index.html', 'manifest.webmanifest', ...assetFiles.map((f) => f.replace(/^\.\//, ''))]) {
   hash.update(fs.readFileSync(path.join(outDir, file)));
 }

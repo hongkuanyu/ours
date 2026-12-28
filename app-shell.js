@@ -189,7 +189,7 @@
       </section>
     </div>
     <div class="app-update-toast" id="appUpdateToast" hidden role="status" aria-live="polite">
-      <div><strong>OURS 有新版本</strong><small>更新不会影响本地记录。</small></div>
+      <div><strong>OURS 有新版本</strong><small>先保存编辑中的内容，再重新打开。</small></div>
       <button type="button" id="appUpdateNow">立即更新</button>
       <button type="button" id="appUpdateLater" aria-label="稍后更新">×</button>
     </div>
@@ -343,9 +343,12 @@
     routeAnnouncer.textContent = `已打开${meta.label}页面。${meta.subtitle}`;
   }
 
+  const phone = matchMedia('(max-width:899px)');
+  const workspace = $('.app-workspace', shell);
+  const scrollRoot = () => phone.matches ? workspace : window;
   function scrollToAnchor(anchor, behavior = 'auto') {
     if (!anchor) return false;
-    if(window.OURS_SECTIONS?.isRoot(anchor)){window.scrollTo({top:0,behavior:'instant'});return true;}
+    if(window.OURS_SECTIONS?.isRoot(anchor)){scrollRoot().scrollTo({top:0,behavior:'instant'});return true;}
     const target = document.getElementById(anchor);
     if (!target) return false;
     target.scrollIntoView({ behavior, block: 'start' });
@@ -364,7 +367,7 @@
       if (previousRoute) {
         // A subpage's offset is unrelated to its parent tab.
         if (!currentAnchor || currentAnchor === routeViews[previousRoute].querySelector('.section-switch [data-panel]')?.dataset.panel) {
-          scrollPositions.set(previousRoute, Math.max(0, window.scrollY));
+          scrollPositions.set(previousRoute, Math.max(0, phone.matches ? workspace.scrollTop : window.scrollY));
         }
         const oldView = routeViews[previousRoute];
         oldView.classList.remove('is-active', 'is-entering');
@@ -389,7 +392,7 @@
       const smooth = !routeChanged && !reducedMotion.matches;
       if (!anchor || !scrollToAnchor(anchor, smooth ? 'smooth' : 'instant')) {
         const top = routeChanged ? scrollPositions.get(route) || 0 : 0;
-        window.scrollTo({ top, behavior: 'instant' });
+        scrollRoot().scrollTo({ top, behavior: 'instant' });
       }
       if (focus && !quickOpen && !document.body.classList.contains('modal-open')) {
         pageTitle.focus({ preventScroll: true });
@@ -409,7 +412,7 @@
       if (currentAnchor) history.replaceState(null, '', nextHash);
       currentAnchor = '';
       document.dispatchEvent(new CustomEvent('ours:section',{detail:{route,anchor:''}}));
-      window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+      scrollRoot().scrollTo({ top: 0, behavior: reducedMotion.matches ? 'instant' : 'smooth' });
       if (focus) pageTitle.focus({ preventScroll: true });
       return;
     }
@@ -510,6 +513,7 @@
   document.addEventListener('click', (event) => {
     const actionButton = event.target.closest('[data-app-action]');
     if (actionButton) {
+      if (actionButton.id === 'orderFab') return;
       triggerAction(actionButton.dataset.appAction);
       return;
     }
@@ -592,13 +596,30 @@
         return;
       }
       await registration.update();
-      window.OURS_APP?.showToast?.('已检查更新；有新版时会提示你重新载入。');
+      window.OURS_APP?.showToast?.('已检查更新，有新版时会提示你重新打开。');
     } catch {
       window.OURS_APP?.showToast?.('暂时无法检查更新，请稍后再试。');
     }
   }
 
-  $('#appUpdateNow', shell).addEventListener('click', () => location.reload());
+  let applyingUpdate = false;
+  document.addEventListener('ours:update-ready', showUpdateToast);
+  $('#appUpdateNow', shell).addEventListener('click', async () => {
+    if (applyingUpdate) return;
+    if (layerStack.length || window.OURS_CLOUD?.getStatus?.().syncing || !$('#backupProgress').hidden) {
+      window.OURS_APP?.showToast('请先完成编辑、备份或同步。');
+      return;
+    }
+    if (!window.confirm('将重新打开 OURS，请先保存正在输入的内容。现在更新吗？')) return;
+    const registration = await navigator.serviceWorker?.getRegistration?.();
+    if (!registration?.waiting) return location.reload();
+    applyingUpdate = true;
+    registration.waiting.postMessage({type:'OURS_ACTIVATE'});
+    setTimeout(() => {
+      applyingUpdate = false;
+      window.OURS_APP?.showToast('更新仍在准备中，请稍后重试。');
+    }, 12000);
+  });
   $('#appUpdateLater', shell).addEventListener('click', () => {
     const toast = $('#appUpdateToast', shell);
     toast.classList.remove('is-visible');
@@ -606,6 +627,7 @@
   });
 
   navigator.serviceWorker?.addEventListener('controllerchange', () => {
+    if (applyingUpdate) return location.reload();
     if (initialController) showUpdateToast();
   });
   navigator.serviceWorker?.getRegistration?.().then((registration) => {
@@ -618,7 +640,7 @@
   const layerStack=[];
   let retiring=false;
   function syncLayers(){
-    const active=$$('dialog[open],.drawer-layer.is-open,.modal-layer.is-open,.notification-layer.is-open,.install-layer.is-open,.app-quick-layer.is-open');
+    const active=$$('dialog[open],:is(.drawer-layer,.modal-layer,.notification-layer,.install-layer,.app-quick-layer):is(.is-opening,.is-open)');
     for(let i=layerStack.length-1;i>=0;i--)if(!active.includes(layerStack[i]))layerStack.splice(i,1);
     for(const el of active)if(!layerStack.includes(el))layerStack.push(el);
     if(retiring)return;
@@ -636,15 +658,28 @@
   document.addEventListener('DOMContentLoaded',()=>{
     for(const layer of $$('.notification-layer'))watchLayers.observe(layer,{attributes:true,attributeFilter:['class']});
   });
+  function dismissLayer(top) {
+    if (top.tagName === 'DIALOG') {
+      if (top.dispatchEvent(new Event('cancel', {cancelable:true}))) top.close();
+    } else {
+      top.querySelector('button[class*="backdrop"],.close-button')?.click();
+    }
+    syncLayers();
+  }
+  document.addEventListener('keydown', e => {
+    const top = layerStack.at(-1);
+    if (e.key !== 'Escape' || !top || e.isComposing) return;
+    if (!top.matches('dialog') && !top.querySelector('button[class*="backdrop"],.close-button')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    dismissLayer(top);
+  }, true);
   function onHistoryChange(event) {
     if(event.type==='popstate'){
       if(retiring){retiring=false;syncLayers();return}
       const top=layerStack.at(-1);
       if(top && !history.state?.oursLayer && location.hash===canonicalHash(currentRoute,currentAnchor)){
-        if(top.tagName==='DIALOG'){
-          if(top.dispatchEvent(new Event('cancel',{cancelable:true})))top.close();
-        }else top.querySelector('button[class*="backdrop"],.close-button')?.click();
-        syncLayers();
+        dismissLayer(top);
         return;
       }
       if(!top && history.state?.oursLayer)history.replaceState(null,'',location.href);
@@ -671,6 +706,7 @@
     icon: name => ICONS[name] || '',
     renderRoute,
     currentRoute: () => currentRoute,
+    scrollRoot,
     checkForUpdate,
   };
   const initial = routeFromHash();

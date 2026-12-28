@@ -119,6 +119,7 @@
     setOpen(false);
   }
   const CART_KEY = 'ours-supper-cart-v2';
+  const ORDER_DRAFT_KEY = 'ours-order-draft-v1';
   const LAST_ORDER_KEY = 'ours-supper-last-order-v2';
   const CUSTOM_DISH_KEY = 'ours-custom-dishes-v1';
   let activeCategory = '全部';
@@ -174,7 +175,8 @@
     return [...getBuiltInDishes(), ...customDishes];
   }
   function saveCart() {
-    try { window.OURS_DEVICE.setItem(CART_KEY, JSON.stringify(cart)); } catch {}
+    if (!window.OURS_STORE.setJSON(CART_KEY, cart)) showToast('选菜还没保存，请检查设备存储空间。');
+    if (!getCartCount()) resetOrderDraft();
   }
 
   function getCartCount() {
@@ -265,11 +267,12 @@
     layerTimers.delete(layer);
     layerFocus.set(layer, document.activeElement);
     layer.hidden = false;
+    layer.classList.add('is-opening');
     if (panel) panel.scrollTop = 0;
     document.body.classList.add('modal-open');
     window.requestAnimationFrame(() => {
-      if (layerTimers.has(layer)) return;
-      layer.classList.add('is-open');
+      if (!layer.classList.contains('is-opening')) return;
+      layer.classList.replace('is-opening', 'is-open');
       panel?.classList.add('is-open');
       panel?.setAttribute('aria-hidden', 'false');
       const focusTarget = panel?.querySelector('.close-button, button, input');
@@ -279,7 +282,7 @@
 
   function closeLayer(layer, panel) {
     if (panel?.contains(document.activeElement)) document.activeElement.blur();
-    layer.classList.remove('is-open');
+    layer.classList.remove('is-open', 'is-opening');
     panel?.classList.remove('is-open');
     panel?.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
@@ -291,9 +294,11 @@
     }, reducedMotion ? 0 : 210));
   }
 
-  function openDish(id) {
+  let returnFromDish;
+  function openDish(id, afterClose = null) {
     const dish = getAllDishes().find((item) => item.id === id);
     if (!dish) return;
+    returnFromDish = typeof afterClose === 'function' ? afterClose : null;
     activeDishId = id;
     $('#dishDialog').scrollTop = 0;
     modalQuantity = 1;
@@ -313,11 +318,15 @@
     $('#editDish').hidden = !dish.custom;
     openLayer($('#dishLayer'), $('#dishDialog'));
     document.dispatchEvent(new CustomEvent('ours:dish-opened', { detail: { id } }));
+    return true;
   }
 
-  function closeDish() {
+  function closeDish(restore = true) {
     closeLayer($('#dishLayer'), $('#dishDialog'));
     activeDishId = null;
+    const afterClose = returnFromDish;
+    returnFromDish = null;
+    afterClose?.(restore !== false);
   }
 
   function addToCart(id, quantity = 1) {
@@ -498,7 +507,7 @@
     $('#editDish').addEventListener('click', () => {
       const id = activeDishId;
       if (!id) return;
-      closeDish();
+      closeDish(false);
       window.setTimeout(() => openDishEditor(id), reducedMotion ? 0 : 350);
     });
     $('#closeDishEditor').addEventListener('click', closeDishEditor);
@@ -601,7 +610,7 @@
     $('#modalAddDish').addEventListener('click', () => {
       if (!activeDishId) return;
       addToCart(activeDishId, modalQuantity);
-      closeDish();
+      closeDish(false);
       if (document.body.dataset.appRoute==='today') window.OURS_APP_SHELL.navigate('life','menu');
     });
   }
@@ -614,6 +623,7 @@
     const total = entries.reduce((sum, entry) => sum + entry.dish.price * entry.quantity, 0);
     updateQuantities();
     $('#orderFabCount').textContent = String(count);
+    $('#orderFab').setAttribute('aria-label', count ? '点菜单，已选 ' + count + ' 份' : '查看点菜单');
     document.body.classList.toggle('has-order',count > 0);
     $('#orderFab').classList.toggle('has-items', count > 0);
     $('#orderEmpty').hidden = entries.length > 0;
@@ -624,7 +634,7 @@
       <div class="order-line" data-cart-id="${escapeHTML(dish.id)}">
         <img src="${escapeHTML(dish.image)}" alt="" />
         <div class="order-line-copy"><strong>${escapeHTML(dish.name)}</strong><small>${escapeHTML(dish.category)}</small></div>
-        <div class="line-quantity"><button type="button" data-cart-action="minus" aria-label="减少一份">−</button><span>${quantity}</span><button type="button" data-cart-action="plus" aria-label="增加一份">＋</button></div>
+        <div class="line-quantity"><button type="button" data-cart-action="minus" aria-label="减少一份${escapeHTML(dish.name)}">−</button><span>${quantity}</span><button type="button" data-cart-action="plus" aria-label="增加一份${escapeHTML(dish.name)}">＋</button></div>
         <button class="line-remove" type="button" data-cart-action="remove" aria-label="移除${escapeHTML(dish.name)}">×</button>
       </div>
     `).join('');
@@ -664,7 +674,7 @@
       layerFocus.set($('#orderLayer'),heading);
     }
     closeLayer($('#orderLayer'), $('#orderDrawer'));
-    if (saved) window.scrollTo({top:0,behavior:'instant'});
+    if (saved) window.OURS_APP_SHELL.scrollRoot().scrollTo({top:0,behavior:'instant'});
   }
 
   function updateCartItem(id, action) {
@@ -697,9 +707,6 @@
     cart = {};
     saveCart();
     renderCart();
-    $('#mealTime').value = '';
-    $('#mealCook').value='owner';
-    $('#orderNote').value = '';
     document.dispatchEvent(new CustomEvent('ours:data-changed', { detail: { source: 'order' } }));
     $('#orderNumber').textContent = number;
     $('#orderSuccessCopy').textContent = buildOrderText(entries, note, total, number + (mealTime ? '\n用餐时间 ' + mealTime : ''));
@@ -721,6 +728,7 @@
     for (const item of items) cart[item.id] = (Number(cart[item.id]) || 0) + (Number(item.quantity) || 1);
     saveCart();
     if (!$('#orderNote').value) $('#orderNote').value = order.note || '';
+    saveOrderDraft();
     openOrder();
     if (items.length < order.items.length) showToast('只加入了目前菜单里还有的菜。');
   }
@@ -741,7 +749,29 @@
     }
   }
 
+  function saveOrderDraft() {
+    const draft = { note: $('#orderNote').value, time: $('#mealTime').value, cook: $('#mealCook').value };
+    if (!window.OURS_STORE.setJSON(ORDER_DRAFT_KEY, draft)) showToast('备注还没保存，请检查设备存储空间。');
+  }
+
+  function resetOrderDraft() {
+    window.OURS_DEVICE.removeItem(ORDER_DRAFT_KEY);
+    $('#orderNote').value = '';
+    $('#mealTime').value = '';
+    $('#mealCook').value = 'owner';
+  }
+
   function bindOrder() {
+    const draft = window.OURS_STORE.getJSON(ORDER_DRAFT_KEY, null);
+    if (draft && getCartCount()) {
+      $('#orderNote').value = String(draft.note || '').slice(0, 120);
+      $('#mealTime').value = draft.time || '';
+      $('#mealCook').value = draft.cook === 'member' ? 'member' : 'owner';
+    }
+    for (const field of ['#orderNote', '#mealTime', '#mealCook']) {
+      $(field).addEventListener('input', saveOrderDraft);
+      $(field).addEventListener('change', saveOrderDraft);
+    }
     document.addEventListener('ours:route-changed',()=>{
       if(!$('#orderLayer').hidden) closeOrder();
     });
@@ -820,60 +850,160 @@
       }
     });
   }
-  function openInstallSheet() {
-    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    $('#installCopy').textContent = isIOS
-      ? '在 Safari 底部点“分享”，再选择“添加到主屏幕”。以后从桌面就能直接回到我们的小家。'
-      : '在浏览器菜单中选择“安装应用”或“添加到主屏幕”。安装后支持离线打开。';
-    openLayer($('#installLayer'), $('.install-sheet'));
-  }
+  let deferredInstallPrompt = null;
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+  });
 
   function bindInstall() {
-    const handleInstall = async () => {
-      if (!deferredInstallPrompt) {
-        openInstallSheet();
-        return;
+    const standalone = window.matchMedia('(display-mode: standalone)');
+    let installed = navigator.standalone === true;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const embedded = /MicroMessenger|QQ\/|Weibo|Bytedance|aweme|XiaoHongShu|; wv\)/i.test(navigator.userAgent);
+    const android = /android/i.test(navigator.userAgent);
+    const refresh = () => {
+      const added = installed || standalone.matches;
+      const supported = window.isSecureContext && location.protocol !== 'file:';
+      const canPrompt = !added && supported && Boolean(deferredInstallPrompt);
+      $('#installHeading').textContent = added ? 'OURS 已安装' : '添加到主屏幕';
+      $('#installHint').textContent = added ? '可从设备桌面直接打开。' : '保留一个随时回到这里的入口。';
+      $('#installApp').hidden = added;
+      $('#installAppFooter').hidden = added;
+      $('#installAppFooter').textContent = canPrompt ? '安装 OURS' : '查看安装步骤';
+      $('#installTitle').textContent = added ? '已添加到桌面' : '把 OURS 放到桌面';
+      let copy = '', steps = [];
+      if (added) copy = '从桌面打开，检查一下备份与离线状态。';
+      else if (!supported) copy = '请在浏览器中打开安全网址，再添加到桌面。';
+      else if (canPrompt) copy = '点下方按钮，在系统弹窗中确认安装。';
+      else if (embedded) {
+        copy = '请先用系统浏览器打开此页面。';
+        steps = ['轻点右上角的更多菜单。', ios ? '选择用 Safari 打开，再点分享。' : '选择在浏览器中打开。', '在菜单中选择“添加到主屏幕”。'];
+      } else if (ios) {
+        copy = '在 iPhone 或 iPad 的 Safari 中操作。';
+        steps = ['轻点“分享”按钮。', '选择“添加到主屏幕”。', '如有“作为网页 App 打开”，保持开启，点“添加”。'];
+      } else if (android) {
+        copy = '建议使用 Chrome 打开此页面。';
+        steps = ['点右上角的更多菜单。', '选择“添加到主屏幕”或“安装应用”，按提示确认。'];
+      } else {
+        copy = '在支持安装网页应用的浏览器中操作。';
+        steps = ['查看地址栏的安装图标或浏览器菜单。', '如有“安装应用”或“添加到程序坞”，按提示确认。'];
       }
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      $('#installLayer').hidden = true;
+      $('#installCopy').textContent = copy;
+      $('#installSteps').replaceChildren(...steps.map(text => Object.assign(document.createElement('li'), {textContent: text})));
+      $('#installSteps').hidden = !steps.length;
+      $('#installTransfer').hidden = added;
+      $('#installNow').hidden = !canPrompt;
+      $('#closeInstall').textContent = canPrompt ? '稍后再说' : '知道了';
     };
-
-    $('#installApp').addEventListener('click', handleInstall);
-    $('#installAppFooter').addEventListener('click', handleInstall);
+    const close = () => closeLayer($('#installLayer'), $('.install-sheet'));
+    const open = () => {
+      refresh();
+      openLayer($('#installLayer'), $('.install-sheet'));
+    };
+    $('#installApp').addEventListener('click', open);
+    $('#installAppFooter').addEventListener('click', open);
     $('#installNow').addEventListener('click', async () => {
-      if (!deferredInstallPrompt) {
-        openInstallSheet();
-        return;
+      const prompt = deferredInstallPrompt;
+      if (!prompt) return refresh();
+      deferredInstallPrompt = null;
+      $('#installNow').disabled = true;
+      try {
+        await prompt.prompt();
+        const choice = await prompt.userChoice;
+        if (choice.outcome === 'accepted' && !$('#installLayer').hidden) close();
+      } catch {
+        showToast('安装提示暂不可用，可以按步骤手动添加。');
+      } finally {
+        $('#installNow').disabled = false;
+        refresh();
       }
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      closeLayer($('#installLayer'), $('.install-sheet'));
     });
-    $('#closeInstall').addEventListener('click', () => closeLayer($('#installLayer'), $('.install-sheet')));
-    $('#installBackdrop').addEventListener('click', () => closeLayer($('#installLayer'), $('.install-sheet')));
-
-    window.addEventListener('beforeinstallprompt', (event) => {
-      event.preventDefault();
-      deferredInstallPrompt = event;
-      $('#installApp').classList.add('is-ready');
-    });
+    $('#closeInstall').addEventListener('click', close);
+    $('#installBackdrop').addEventListener('click', close);
+    window.addEventListener('beforeinstallprompt', refresh);
+    standalone.addEventListener?.('change', refresh);
     window.addEventListener('appinstalled', () => {
+      installed = true;
       deferredInstallPrompt = null;
-      showToast('OURS 已经放进手机了。');
+      if (!$('#installLayer').hidden) close();
+      refresh();
+      showToast('OURS 已添加到桌面。');
     });
+    refresh();
   }
 
   function registerServiceWorker() {
-    if (!('serviceWorker' in navigator)) return;
-    const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
-    if (!secure) return;
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register(new URL('service-worker.js', document.baseURI)).catch(() => {});
+    const retry = $('#offlineRetry');
+    function show(title, details, canRetry = false) {
+      $('#offlineTitle').textContent = title;
+      $('#offlineDetails').textContent = details;
+      retry.hidden = !canRetry;
+      retry.disabled = !navigator.onLine;
+    }
+    if (!('serviceWorker' in navigator) || !window.isSecureContext || location.protocol === 'file:') {
+      show('此入口无法准备离线资源', '请用系统浏览器打开安全网址。');
+      return;
+    }
+    let registration, checking = false;
+    const notice = () => document.dispatchEvent(new CustomEvent('ours:update-ready'));
+    function track(worker) {
+      if (!worker) return;
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) notice();
+        if (worker.state === 'activated') check();
+      });
+    }
+    async function check(repair = false) {
+      if (checking) return;
+      checking = true;
+      retry.disabled = true;
+      let timer, channel;
+      try {
+        if (!registration) {
+          registration = await navigator.serviceWorker.register(new URL('service-worker.js', document.baseURI), {updateViaCache:'none'});
+          track(registration.installing);
+          registration.addEventListener('updatefound', () => track(registration.installing));
+        }
+        if (registration.waiting) notice();
+        const result = await Promise.race([
+          (async () => {
+            const worker = (await navigator.serviceWorker.ready).active;
+            channel = new MessageChannel();
+            return new Promise(resolve => {
+              channel.port1.onmessage = event => resolve(event.data);
+              worker.postMessage({type: repair ? 'OURS_CACHE_RETRY' : 'OURS_CACHE_STATUS'}, [channel.port2]);
+            });
+          })(),
+          new Promise((_,reject) => { timer = setTimeout(reject, 20000); }),
+        ]);
+        if (!result?.ready) throw Error('cache');
+        const title = navigator.onLine ? '可以离线使用' : '当前离线 · 已准备好';
+        const tip = window.OURS_CLOUD?.configured ? '双人同步需要联网。' : '此预览仅在本机保存。';
+        show(title, result.missing ? `还有 ${result.missing} 张图片未保存。${tip}` : `菜单、日程和本机记录均可打开。${tip}`, Boolean(result.missing));
+      } catch {
+        registration = null;
+        show('离线资源尚未就绪', navigator.onLine ? '请检查存储空间，稍后重试。' : '联网后可以重新准备。', true);
+      } finally {
+        checking = false;
+        clearTimeout(timer);
+        channel?.port1.close();
+      }
+    }
+    retry.onclick = () => {
+      show('正在准备离线资源', '请保持页面打开。');
+      check(true);
+    };
+    window.addEventListener('online', () => check(true));
+    window.addEventListener('offline', () => check());
+    navigator.serviceWorker.addEventListener('controllerchange', () => check());
+    document.addEventListener('ours:section', e => {
+      if (e.detail.anchor === 'appSiteFooter') check();
     });
+    if (document.readyState === 'complete') check();
+    else window.addEventListener('load', () => check(), {once:true});
   }
+
   function bindKeyboard() {
     document.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;

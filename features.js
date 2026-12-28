@@ -18,6 +18,7 @@
   const formatDate = (date) => new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(date);
   const uid = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const dialogFocus = new WeakMap();
+  const dialogCloseTimers = new WeakMap();
 
 
   function toast(message) {
@@ -25,11 +26,14 @@
   }
 
   function openDialog(layer, panel) {
+    clearTimeout(dialogCloseTimers.get(layer));
     dialogFocus.set(layer, document.activeElement);
     layer.hidden = false;
+    layer.classList.add('is-opening');
     document.body.classList.add('modal-open');
     window.requestAnimationFrame(() => {
-      layer.classList.add('is-open');
+      if (!layer.classList.contains('is-opening')) return;
+      layer.classList.replace('is-opening', 'is-open');
       panel.classList.add('is-open');
       panel.setAttribute('aria-hidden', 'false');
       panel.querySelector('.close-button, button, input, textarea')?.focus({ preventScroll: true });
@@ -38,15 +42,15 @@
 
   function closeDialog(layer, panel) {
     if (panel.contains(document.activeElement)) document.activeElement.blur();
-    layer.classList.remove('is-open');
+    layer.classList.remove('is-open', 'is-opening');
     panel.classList.remove('is-open');
     panel.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('modal-open');
     const target = dialogFocus.get(layer);
-    window.setTimeout(() => {
+    dialogCloseTimers.set(layer, window.setTimeout(() => {
       layer.hidden = true;
-      target?.focus?.({ preventScroll: true });
-    }, reducedMotion ? 0 : 320);
+      if (!document.body.classList.contains('modal-open')) target?.focus?.({ preventScroll: true });
+    }, reducedMotion ? 0 : 320));
   }
 
   function sparkle(x, y) {
@@ -950,10 +954,21 @@
       const file = event.target.files?.[0];
       if (!file) return;
       try {
-        if (!window.confirm('恢复将替换本机记录和照片。请先保存当前备份，确认继续吗？')) return;
-        busy('正在恢复记录和照片…');
-        await store.restoreFile(file);
-        window.OURS_DEVICE.setItem('ours-cloud-notify-guard-v1', '1');
+        busy('正在校验备份…');
+        const cloud = window.OURS_CLOUD;
+        const restored = await store.restoreFile(file, ({photos, memories, events, exportedAt}) => {
+          const date = new Date(exportedAt);
+          const source = isNaN(date) ? '这份备份' : date.toLocaleDateString('zh-CN') + ' 的备份';
+          const {queue = 0, conflicts = 0} = cloud?.getStatus?.() || {};
+          const note = (queue || conflicts ? '\n本机有 ' + queue + ' 项待上传、' + conflicts + ' 项冲突。导入会清除这些待处理项。' : '')
+            + (cloud?.getAuth()?.syncEnabled ? '\n导入前会暂停双人同步，核对记录后可手动开启。' : '');
+          if (!window.confirm(source + '包含 ' + memories + ' 段回忆、' + events + ' 条约会和 ' + photos + ' 张照片。\n将替换本机记录、草稿和照片，请先保存原备份。' + note + '\n确认导入吗？')) return false;
+          cloud?.pauseForImport?.();
+          busy('正在恢复记录和照片…');
+          return true;
+        });
+        if (!restored) { busy(); return; }
+        cloud?.afterImport?.();
         toast('备份已导入，正在重新打开。');
         window.setTimeout(() => location.reload(), 700);
       } catch (error) {

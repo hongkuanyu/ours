@@ -4,7 +4,10 @@
   "version": "3.0.0",
   "scripts": {
     "build": "node scripts/build-site.mjs",
+    "preview:pwa": "node scripts/build-site.mjs --preview && node scripts/serve.mjs 4218 --preview",
     "test:static": "node scripts/verify-static.mjs",
+    "test:mobile": "npm run build && node tests/mobile.mjs",
+    "test:pwa": "npm run build && node scripts/build-site.mjs --preview && node tests/pwa.mjs",
     "test:time": "npm run build && node tests/time.mjs",
     "test:pairing": "npm run build && node tests/pairing.mjs",
     "test": "node tests/property/run.mjs && node scripts/verify-static.mjs && npm run build && node scripts/verify-build.mjs",

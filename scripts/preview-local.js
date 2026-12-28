@@ -1,4 +1,4 @@
-// Local-only single-device preview. No account, network API or service worker.
+// Local-only preview. The standalone HTML also disables the service worker.
 (() => {
   const $=s=>document.querySelector(s);
   const role='owner';
@@ -20,8 +20,12 @@
     $('#hint-cloudSync').previousElementSibling.textContent='本地预览';
     $('#daily .section-aside').textContent='草稿和留言都只保存在本机。';
     $('#cloudSync').insertAdjacentHTML('beforeend','<a class="preview-backup" href="#/us/appSiteFooter">前往数据备份 ›</a>');
-    $('#appSiteFooter .app-promo').hidden=true;
-    $('#appSiteFooter [data-app-action="check-update"]').hidden=true;
+    if (window.OURS_PREVIEW_STORAGE) {
+      $('#appSiteFooter .app-promo').hidden=true;
+      $('#appSiteFooter [data-app-action="check-update"]').hidden=true;
+    } else {
+      $('.transfer-help li:nth-child(2)').textContent='在新的浏览器或桌面入口打开本机预览。预览数据不会上传。';
+    }
     $('#appNotificationsButton').onclick=()=>$('#openReminders').click();
     $('#appNotificationsButton').setAttribute('aria-label','本地提醒');
     render();

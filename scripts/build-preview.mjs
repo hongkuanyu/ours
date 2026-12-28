@@ -7,10 +7,10 @@ const scriptPaths=[...source.matchAll(/<script src="([^"]+)" defer>/g)].map(m=>m
 const skip=new Set(['notification-center.js','cloud-config.js','node_modules/qrcode-generator/dist/qrcode.js']);
 const script=scriptPaths.filter(p=>!skip.has(p)).map(p=>read(p==='cloud-sync.js'?'scripts/preview-local.js':p)).join('\n;\n')
   .replaceAll('navigator.serviceWorker','voidServiceWorker')
-  .replace("if (!('serviceWorker' in navigator)) return;","return;");
+  .replace('function registerServiceWorker() {','function registerServiceWorker() { return;');
 // Reuse the original primary profile storage. Keep secondary data untouched.
 const localAdapter=`
-const previewKey=k=>'ours-preview:'+(['ours-diary-drafts-v1','ours-supper-cart-v2','ours-gifts-v1'].includes(k)?'owner:':'')+k;
+const previewKey=k=>'ours-preview:'+(['ours-diary-drafts-v1','ours-form-drafts-v1','ours-order-draft-v1','ours-supper-cart-v2','ours-gifts-v1'].includes(k)?'owner:':'')+k;
 const previewStore={getItem:k=>window.localStorage.getItem(previewKey(k)),setItem:(k,v)=>window.localStorage.setItem(previewKey(k),v),removeItem:k=>window.localStorage.removeItem(previewKey(k))};
 window.OURS_PREVIEW_STORAGE={...previewStore,keyFor:previewKey,dbName:'ours-local-media'};
 const voidServiceWorker=undefined;

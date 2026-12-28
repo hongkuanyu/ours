@@ -130,7 +130,7 @@
   function userFacingCloudError(error) {
     const message = String(error?.message || error || '操作失败');
     if (/failed to fetch|networkerror|load failed|fetch failed|econnreset|connection reset/i.test(message)) {
-      return '无法连接 Supabase。请检查网络；受限网络可能需要 VPN 或可用的自定义域名。';
+      return '暂时连不上双人空间，请检查网络后重试。';
     }
     if (/INVITE_INVALID_OR_EXPIRED/.test(message)) return '邀请已过期或已用过，请对方重新生成二维码。';
     if (/COUPLE_FULL/.test(message)) return '这个空间已经有两位成员了。';
@@ -190,13 +190,22 @@
     session=next;
   }
 
-  async function refreshSession() {
+  // App resume can wake the activity feed and the sync loop together.
+  // Share one renewal and ignore its result if this tab has since signed out.
+  let renewing = null;
+  function refreshSession() {
     if (!session?.refresh_token || !cloudEnabled) return null;
+    if (!renewing) renewing = renewSession(session).finally(() => { renewing = null; });
+    return renewing;
+  }
+
+  async function renewSession(previous) {
     const response = await fetch(baseUrl('/auth/v1/token?grant_type=refresh_token'), {
       method: 'POST',
       headers: headers(false),
-      body: JSON.stringify({ refresh_token: session.refresh_token }),
+      body: JSON.stringify({ refresh_token: previous.refresh_token }),
     });
+    if (session !== previous) throw new Error('登录状态已变化，请重试。');
     if (!response.ok) {
       if (response.status === 400 || response.status === 401) {
         persistSession(null);
@@ -207,6 +216,7 @@
       throw new Error('暂时无法续期，请稍后重试。');
     }
     const next = normalizeSession(await response.json());
+    if (session !== previous) throw new Error('登录状态已变化，请重试。');
     if (next) persistSession(next);
     return next;
   }
@@ -342,7 +352,11 @@
   function enqueueLocalChange(key, { force = false } = {}) {
     if (!localRecordKeys.includes(key) || !couple?.id || !cloudEnabled || !settings.syncEnabled) return false;
     const raw = currentRaw(key);
-    if (raw === null || (!force && raw === getMeta(key).raw)) return false;
+    if (raw === null || (!force && raw === getMeta(key).raw)) {
+      // Edits can be reverted while offline, before the queued change was sent.
+      if (queue.some(item => item.key === key)) removeQueueKey(key);
+      return false;
+    }
     if (conflicts[key]) return false;
     if (!force && queue.some(item => item.key === key && item.raw === raw && item.baseVersion === getMeta(key).version)) return false;
     let payload;
@@ -414,16 +428,58 @@
     return result;
   }
 
+  // Device navigation is not part of the shared menu. Use the date and meal
+  // as a stable identity, so different edits (including deletions) commute.
+  const WEEKLY_KEY = 'ours-weekly-menu-v1';
+  function mealContent(meal) {
+    if (!meal) return null;
+    const { updatedAt, ...content } = meal;
+    return canonical(content);
+  }
+  function mergeMeals(base, mine, other, choices = {}) {
+    if (!mine?.slots || !other?.slots) return null;
+    const merged = { ...other, slots: {} };
+    const pending = [];
+    const keys = new Set([...Object.keys(mine.slots), ...Object.keys(other.slots)]);
+    for (const key of [...keys].sort()) {
+      const before = mealContent(base?.slots?.[key]);
+      const local = mine.slots[key], remote = other.slots[key];
+      const a = mealContent(local), b = mealContent(remote);
+      let value;
+      if (a === b || a === before) value = remote;
+      else if (b === before) value = local;
+      else if (choices[key]?.local === a && choices[key]?.remote === b) {
+        value = choices[key].choice === 'local' ? local : remote;
+      } else {
+        pending.push({ key, local, remote });
+        continue;
+      }
+      if (value) merged.slots[key] = value;
+    }
+    return { merged, pending };
+  }
+
+  function describeMeal(key, meal) {
+    const [date, type] = key.split('|');
+    const dish = meal && window.OURS_APP?.getAllDishes?.().find(d => d.id === meal.dishId);
+    const details = meal ? [meal.tempName || dish?.name || meal.dishId || '菜谱',
+      (meal.servings || 2) + ' 人', meal.tempIngredients?.join('、'), meal.note] : ['已移除'];
+    return [date, type === 'lunch' ? '午餐' : '晚餐', ...details].filter(Boolean).join(' · ');
+  }
+
   const rowLists=new Set(['ours-memories-v1','ours-daily-notes-v1','ours-todos-v1','ours-events-v1',
     'ours-supper-wishes-v2','ours-preferences-v1','ours-custom-dishes-v1','ours-shopping-v1','ours-relationship-log-v1']);
   function mergeRecord(item,row,prefer='') {
     const hearts=item.key==='ours-supper-heart-v2';
     const profile=item.key==='ours-profile-v1';
-    if (!hearts && !profile && !rowLists.has(item.key)) return false;
+    const weekly = item.key === WEEKLY_KEY;
+    if (!hearts && !profile && !weekly && !rowLists.has(item.key)) return false;
     const meta=getMeta(item.key);
     if (meta.version && !meta.raw) return false;
     const local=JSON.parse(currentRaw(item.key)||'[]');
-    const merged=profile?window.OURS_PROFILE.merge(JSON.parse(meta.raw||'{}'),local,row.payload,prefer)
+    const meals = weekly && mergeMeals(JSON.parse(meta.raw || '{}'), local, row.payload, item.choices);
+    if (weekly && (!meals || meals.pending.length)) return false;
+    const merged=weekly ? meals.merged : profile?window.OURS_PROFILE.merge(JSON.parse(meta.raw||'{}'),local,row.payload,prefer)
       :hearts?window.OURS_HEARTS.merge(local,row.payload)
       :mergeRows(JSON.parse(meta.raw||'[]'),local,row.payload,true,prefer);
     if (!merged) return false;
@@ -441,6 +497,7 @@
     if (!session?.access_token || !couple?.id || !navigator.onLine) return;
     const pending = queue.slice();
     for (const item of pending) {
+      if (!queue.includes(item) || conflicts[item.key]) continue;
       const response = await rpc('ours_push_record', {
         p_couple_id: couple.id,
         p_record_key: item.key,
@@ -519,6 +576,7 @@
       const local = localRaw === null ? null : JSON.parse(localRaw);
       const same = localRaw !== null && canonical(local) === canonical(row.payload);
       if (same || (!meta.version && untouchedSeed(row.record_key, local))) {
+        removeQueueKey(row.record_key);
         if (same) setMeta(row.record_key, row.version, localRaw);
         else {
           applyRemoteRecord(row.record_key, row.payload, Number(row.version));
@@ -531,7 +589,16 @@
         return;
       }
       if (localChanged && Number(row.version) > meta.version) {
-        if (!conflicts[row.record_key] && mergeRecord({key:row.record_key},row)) return;
+        if (conflicts[row.record_key]?.remoteVersion === Number(row.version)) return;
+        if (mergeRecord({key:row.record_key},row)) {
+          if (conflicts[row.record_key]) {
+            delete conflicts[row.record_key];
+            saveLocal(conflictsKey, conflicts);
+            enqueueLocalChange(row.record_key);
+          }
+          return;
+        }
+        removeQueueKey(row.record_key);
         conflicts[row.record_key] = {
           key: row.record_key,
           local: JSON.parse(localRaw),
@@ -545,6 +612,11 @@
       }
       if (Number(row.version) > meta.version || localRaw === null) {
         applyRemoteRecord(row.record_key, row.payload, Number(row.version));
+        removeQueueKey(row.record_key);
+        if (conflicts[row.record_key]) {
+          delete conflicts[row.record_key];
+          saveLocal(conflictsKey, conflicts);
+        }
         remoteAppliedThisSync = true;
       }
     });
@@ -681,6 +753,11 @@
       }
       const result = await refreshPair(true);
       if (!result?.my_last_sync_at) throw new Error('无法确认同步时间，请重试。');
+      if (queue.length) {
+        statusText = '新的修改正在等待上传';
+        scheduleSync();
+        return false;
+      }
       syncMeta.syncIncomplete = false;
       syncMeta.lastSyncAt = result.my_last_sync_at;
       saveLocal(syncMetaKey, syncMeta);
@@ -702,13 +779,27 @@
     return !lastError;
   }
 
-  function resolveConflict(key, choice) {
+  function resolveConflict(key, choice, slot) {
     const conflict = conflicts[key];
     if (!conflict) return;
+    if (key === WEEKLY_KEY && slot) {
+      const local = store.getJSON(key, conflict.local);
+      const before = JSON.parse(getMeta(key).raw || 'null');
+      const meals = mergeMeals(before, local, conflict.remote, conflict.choices);
+      const meal = meals?.pending.find(value => value.key === slot);
+      if (!meal) return renderCloudPanel();
+      conflict.choices ||= {};
+      conflict.choices[slot] = { choice, local: mealContent(meal.local), remote: mealContent(meal.remote) };
+      if (meals.pending.length > 1) {
+        saveLocal(conflictsKey, conflicts);
+        return renderCloudPanel();
+      }
+    }
     delete conflicts[key];
     let combined;
     try {
-      combined=mergeRecord({key},{payload:conflict.remote,version:conflict.remoteVersion},choice);
+      combined=mergeRecord({key, choices:conflict.choices},{payload:conflict.remote,version:conflict.remoteVersion},choice);
+      if (slot && !combined) throw Error('这一餐有了新的变化，请重新确认。');
       if(!combined && choice==='remote')applyRemoteRecord(key, conflict.remote, conflict.remoteVersion);
     } catch(error) {
       conflicts[key]=conflict;
@@ -741,6 +832,18 @@
       const local=store.getJSON(item.key,item.local);
       const rows=rowLists.has(item.key)&&Array.isArray(local)&&Array.isArray(item.remote);
       let pairs=[[local,item.remote]];
+      let extra = '', hint = '双方修改了同一处，请选择要保留的版本。';
+      if (item.key === WEEKLY_KEY && local?.slots && item.remote?.slots && (!getMeta(item.key).version || getMeta(item.key).raw)) {
+        const {pending} = mergeMeals(before, local, item.remote, item.choices);
+        const meal = pending[0];
+        if (meal) {
+          pairs = [[describeMeal(meal.key, meal.local), describeMeal(meal.key, meal.remote)]];
+          extra = ' data-cloud-slot="' + escapeHTML(meal.key) + '"';
+          hint = (pending.length > 1 ? '还有 ' + pending.length + ' 餐待确认。' : '') + '只需选择这一餐，其他安排会自动合并。';
+        } else {
+          return `<article class="cloud-conflict"><strong>${escapeHTML(label)}</strong><button type="button" data-cloud-resolve="local" data-cloud-key="${WEEKLY_KEY}">合并相同的安排</button></article>`;
+        }
+      }
       if(rows){
         const ids=new Set([...local,...item.remote].map(v=>v.id));
         pairs=[...ids].map(id=>[local.find(v=>v.id===id),item.remote.find(v=>v.id===id),before?.find?.(v=>v.id===id)])
@@ -753,7 +856,7 @@
         pairs=[[profileSummary(local),profileSummary(item.remote)]];
       }
       const details=pairs.map(([a,b])=>`<div class="compare-values"><p>这台设备　${escapeHTML(describe(a))}</p><p>双人空间　${escapeHTML(describe(b))}</p></div>`).join('');
-      return `<article class="cloud-conflict"><strong>${escapeHTML(label)}</strong><small>双方修改了同一处，请选择要保留的版本。</small>${details}<div><button type="button" data-cloud-resolve="local" data-cloud-key="${escapeHTML(item.key)}">保留本机修改</button><button type="button" data-cloud-resolve="remote" data-cloud-key="${escapeHTML(item.key)}">采用云端修改</button></div></article>`;
+      return `<article class="cloud-conflict"><strong>${escapeHTML(label)}</strong><small>${hint}</small>${details}<div><button type="button" data-cloud-resolve="local"${extra} data-cloud-key="${escapeHTML(item.key)}">保留本机修改</button><button type="button" data-cloud-resolve="remote"${extra} data-cloud-key="${escapeHTML(item.key)}">采用云端修改</button></div></article>`;
     }).join('')}</div>`;
   }
 
@@ -842,10 +945,10 @@
       !settings.syncEnabled?'同步已暂停':review?review+' 项修改待确认':
       !navigator.onLine?'离线 · 修改已存本机':syncing?'正在同步…':lastError?'同步未完成，查看详情':
       pairError||lookupFailed?'连接状态待确认':
-      queue.length?queue.length+' 项待上传':!settings.autoSync?'手动同步':syncMeta.lastSyncAt?'已同步到双人空间':'等待首次同步';
+      queue.length?queue.length+' 项待上传':syncMeta.syncIncomplete?'上次同步未完成，点此检查':!settings.autoSync?'手动同步':syncMeta.lastSyncAt?'已同步到双人空间':'等待首次同步';
     document.dispatchEvent(new CustomEvent('ours:sync-state',{detail:{
       label:syncLabel, paired:joined(), active:Boolean(active && logged), review:!!(review||lastError),
-      pending:!!(!joined()||pairError||lookupFailed||queue.length||syncing||!navigator.onLine||!settings.syncEnabled||!settings.autoSync||!syncMeta.lastSyncAt),
+      pending:!!(!joined()||pairError||lookupFailed||queue.length||syncing||!navigator.onLine||!settings.syncEnabled||!settings.autoSync||syncMeta.syncIncomplete||!syncMeta.lastSyncAt),
       partner:pairStatus?.partner_last_sync_at?new Date(pairStatus.partner_last_sync_at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):''
     }}));
     badge.textContent = !cloudEnabled ? '本地模式' : !logged ? '未登录' : checkingAccount ? '正在确认'
@@ -876,6 +979,26 @@
       (active ? syncing ? '正在同步…' : !settings.syncEnabled ? '同步已暂停' : statusText : '');
     body.querySelectorAll('button').forEach(button => { button.disabled = busy || syncing; });
     body.setAttribute('aria-busy', String(busy || syncing));
+  }
+
+  function pauseForImport() {
+    if (syncing || busy) throw Error('双人空间正在更新，请稍后再导入。');
+    if (!settings.syncEnabled) return;
+    const paused = { ...settings, syncEnabled: false, notificationBaselineReady: false };
+    if (!saveLocal(settingsKey, paused)) throw Error('无法暂停同步，未替换本机数据。');
+    settings = paused;
+    clearTimeout(syncTimer);
+    renderCloudPanel();
+  }
+
+  function afterImport() {
+    // Reconcile the imported data with the other phone from a fresh baseline
+    // on explicit opt-in. Never replay pre-import mutations from this device.
+    queue = [];
+    conflicts = {};
+    syncMeta = {};
+    for (const key of [queueKey, conflictsKey, syncMetaKey]) window.OURS_DEVICE.removeItem(key);
+    window.OURS_DEVICE.setItem(notifyGuardKey, '1');
   }
 
   function enableSync() {
@@ -947,7 +1070,7 @@
       }
       if (action === 'open-life') { window.OURS_APP_SHELL.navigate('life'); return; }
       if (action === 'sync') return await syncNow({ manual: true });
-      if (action === 'resolve') resolveConflict(button.dataset.cloudKey, button.dataset.cloudResolve);
+      if (action === 'resolve') resolveConflict(button.dataset.cloudKey, button.dataset.cloudResolve, button.dataset.cloudSlot);
     } catch (error) {
       lastError = userFacingCloudError(error);
       if (/INVITE_INVALID_OR_EXPIRED/.test(error.message)) { pair.forget(); enteringCode = true; }
@@ -1019,6 +1142,15 @@
     if (settings.syncEnabled && settings.autoSync) syncNow();
     else refreshPair();
   }
+  window.addEventListener('storage', e => {
+    if (e.key !== window.OURS_DEVICE.keyFor(settingsKey)) return;
+    const saved = store.getJSON(settingsKey, null);
+    if (settings.syncEnabled && saved?.syncEnabled === false) {
+      settings.syncEnabled = false;
+      clearTimeout(syncTimer);
+      renderCloudPanel();
+    }
+  });
   window.addEventListener('online', resume);
   window.addEventListener('offline', () => { statusText = '当前离线，修改已留在本机'; renderCloudPanel(); });
   document.addEventListener('visibilitychange', resume);
@@ -1040,6 +1172,7 @@
       user: session?.user || null,
       couple: couple || null,
       syncEnabled: Boolean(settings.syncEnabled),
+      autoSync: Boolean(settings.syncEnabled && settings.autoSync),
       notificationBaselineReady: Boolean(settings.notificationBaselineReady),
     }),
     rpc,
@@ -1048,6 +1181,7 @@
     signOut,
     createCouple,
     createInvite,
+    pauseForImport, afterImport,
     acceptInvite,
     syncNow,
     isOrderSynced: () => {

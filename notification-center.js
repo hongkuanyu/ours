@@ -38,7 +38,7 @@
   let panelOpen = false;
   let settingsOpen = false;
   let currentDevice = { status: 'checking', detail: '正在检查通知能力…' };
-  let pendingTarget = null;
+  let pendingTarget = null, handlingTarget = false, resumeTimer, promptedTarget;
   let pollTimer = 0;
   let panelReturnFocus = null;
   let settingsReturnFocus = null;
@@ -122,8 +122,10 @@
 
   function savePendingTarget(target) {
     pendingTarget = target;
-    if (target) sessionStorage.setItem(PENDING_KEY, JSON.stringify(target));
-    else sessionStorage.removeItem(PENDING_KEY);
+    try {
+      if (target) sessionStorage.setItem(PENDING_KEY, JSON.stringify(target));
+      else sessionStorage.removeItem(PENDING_KEY);
+    } catch { /* Keep the in-memory target when browser storage is unavailable. */ }
   }
 
   function readPendingTargetFromStorage() {
@@ -138,7 +140,7 @@
   function readPendingTargetFromUrl() {
     const url = new URL(location.href);
     const eventId = url.searchParams.get('push_event');
-    if (!eventId) return null;
+    if (eventId === null) return null;
     const target = {
       eventId,
       route: url.searchParams.get('push_route') || '',
@@ -147,7 +149,7 @@
     url.searchParams.delete('push_event');
     url.searchParams.delete('push_route');
     url.searchParams.delete('push_anchor');
-    history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
     return target;
   }
 
@@ -161,7 +163,16 @@
     }
     if (button) button.setAttribute('aria-label', unreadCount ? `通知，${unreadCount} 条未读` : '通知');
     const panelCount = $('#notificationUnreadSummary');
-    if (panelCount) panelCount.textContent = unreadCount ? `${unreadCount} 条未读` : '全部已读';
+    const auth = authState();
+    const paired = auth.authenticated && auth.paired;
+    if (panelCount) {
+      panelCount.hidden = !paired || !notifications.length;
+      panelCount.textContent = unreadCount ? `${unreadCount} 条未读` : '全部已读';
+    }
+    const all = $('#notificationMarkAll');
+    if (all) all.hidden = !paired || !unreadCount;
+    const toolbar = $('#notificationLayer .notification-toolbar');
+    if (toolbar) toolbar.hidden = !paired;
   }
 
   function updateDeviceStatus() {
@@ -202,12 +213,12 @@
       <button class="notification-backdrop" id="notificationBackdrop" type="button" aria-label="关闭通知中心"></button>
       <section class="notification-panel" role="dialog" aria-modal="true" aria-labelledby="notificationTitle">
         <header class="notification-head">
-          <div><span></span><h2 id="notificationTitle">双人动态</h2><small id="notificationUnreadSummary">全部已读</small></div>
+          <div><span></span><h2 id="notificationTitle">双人动态</h2><small id="notificationUnreadSummary" hidden></small></div>
           <button class="notification-close" id="notificationClose" type="button" aria-label="关闭通知中心">×</button>
         </header>
         <div class="notification-toolbar">
           <span>只显示另一半发来的云端动态</span>
-          <div><button type="button" id="notificationMarkAll">全部已读</button><button type="button" id="notificationOpenSettings">通知设置</button></div>
+          <div><button type="button" id="notificationMarkAll" hidden>全部标为已读</button><button type="button" id="notificationOpenSettings">通知设置</button></div>
         </div>
         <div class="notification-body" id="notificationBody"></div>
         <footer class="notification-foot"><button type="button" id="allReminders">查看生日、约会与待办提醒　›</button></footer>
@@ -263,7 +274,7 @@
       return;
     }
     if (!auth.authenticated || !auth.paired) {
-      body.innerHTML = `<div class="notification-state"><span class="notification-state-mark">○</span><strong>登录后查看双人动态</strong><small>未认证时不会读取任何通知或私人内容。</small><button type="button" data-notification-cloud>登录并进入双人空间</button></div>`;
+      body.innerHTML = `<div class="notification-state"><span class="notification-state-mark" aria-hidden="true">${window.OURS_APP_SHELL.icon('bell')}</span><strong>${auth.authenticated ? '先邀请对方加入' : '登录后查看双人动态'}</strong><small>对方分享的时光、约会和心里话会出现在这里。</small><button type="button" data-notification-cloud>${auth.authenticated ? '前往双人空间' : '登录并进入双人空间'}</button></div>`;
       updateBadge();
       return;
     }
@@ -348,12 +359,17 @@
   function openPanel() {
     buildUi();
     const layer = $('#notificationLayer');
-    if (!layer) return;
+    if (!layer || panelOpen) return;
     panelReturnFocus = document.activeElement;
     panelOpen = true;
     layer.hidden = false;
     document.body.classList.add('modal-open');
-    window.requestAnimationFrame(() => { layer.classList.add('is-open'); $('#notificationClose')?.focus({ preventScroll: true }); });
+    layer.classList.add('is-opening');
+    window.requestAnimationFrame(() => {
+      if (!panelOpen) return;
+      layer.classList.replace('is-opening', 'is-open');
+      $('#notificationClose')?.focus({ preventScroll: true });
+    });
     renderNotifications();
     loadNotifications().catch((error) => {
       if (notifications.length) {
@@ -368,10 +384,10 @@
 
   function closePanel() {
     const layer = $('#notificationLayer');
-    if (!layer) return;
+    if (!layer || !panelOpen) return;
     panelOpen = false;
-    layer.classList.remove('is-open');
-    window.setTimeout(() => { layer.hidden = true; }, 220);
+    layer.classList.remove('is-open', 'is-opening');
+    window.setTimeout(() => { if (!panelOpen) layer.hidden = true; }, 220);
     if (!settingsOpen) {
       document.body.classList.remove('modal-open');
       panelReturnFocus?.focus?.({ preventScroll: true });
@@ -388,7 +404,12 @@
     settingsOpen = true;
     layer.hidden = false;
     document.body.classList.add('modal-open');
-    window.requestAnimationFrame(() => { layer.classList.add('is-open'); $('#notificationSettingsClose')?.focus({ preventScroll: true }); });
+    layer.classList.add('is-opening');
+    window.requestAnimationFrame(() => {
+      if (!settingsOpen) return;
+      layer.classList.replace('is-opening', 'is-open');
+      $('#notificationSettingsClose')?.focus({ preventScroll: true });
+    });
     renderSettings();
     refreshDeviceSubscription().catch(() => {});
     loadPreferences().then(renderSettings).catch((error) => {
@@ -399,10 +420,10 @@
 
   function closeSettings() {
     const layer = $('#notificationSettingsLayer');
-    if (!layer) return;
+    if (!layer || !settingsOpen) return;
     settingsOpen = false;
-    layer.classList.remove('is-open');
-    window.setTimeout(() => { layer.hidden = true; }, 220);
+    layer.classList.remove('is-open', 'is-opening');
+    window.setTimeout(() => { if (!settingsOpen) layer.hidden = true; }, 220);
     document.body.classList.remove('modal-open');
     settingsReturnFocus?.focus?.({ preventScroll: true });
   }
@@ -482,15 +503,29 @@
     return Uint8Array.from(raw, (character) => character.charCodeAt(0));
   }
 
+  async function pushRegistration() {
+    let timer;
+    try {
+      return await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_,reject) => {
+          timer = setTimeout(() => reject(new Error('通知服务尚未准备好，请联网后重试。')), 10000);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function getPushSubscription() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await pushRegistration();
     return registration.pushManager.getSubscription();
   }
 
   async function refreshDeviceSubscription() {
     const capability = updateDeviceStatus();
-    if (!capability.supported) {
+    if (!capability.supported || (capability.ios && !capability.standalone) || !capability.hasVapid) {
       renderSettings();
       return;
     }
@@ -522,7 +557,7 @@
     const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (permission !== 'granted') throw new Error('你还没有允许系统通知。应用内通知中心仍然可以使用。');
 
-    const registration = await navigator.serviceWorker.ready;
+    const registration = await pushRegistration();
     const applicationServerKey = decodeBase64Url(String(cloudConfig.vapidPublicKey));
     let subscription = await registration.pushManager.getSubscription();
     const existingKey = subscription?.options?.applicationServerKey;
@@ -650,10 +685,11 @@
       return;
     }
     if (!entityExists(item)) {
-      toast('这条动态对应的内容已被删除，或你已经失去访问权限。');
+      toast('这条记录可能还没有同步到本机，或已被移除。');
     }
     window.OURS_APP_SHELL?.navigate(route, anchor, { focus: false });
     window.setTimeout(() => {
+      if (window.OURS_APP_SHELL?.currentRoute() !== route || editingNow()) return;
       if (item.entity_type === 'memory' && entityExists(item)) {
         window.OURS_FEATURES_API?.openMemoryById?.(item.entity_id);
       } else if (item.entity_type === 'event' && entityExists(item)) {
@@ -670,31 +706,55 @@
     }, 420);
   }
 
+  function editingNow() {
+    return Boolean(document.querySelector('dialog[open],:is(.modal-layer,.drawer-layer,.install-layer,.app-quick-layer):is(.is-opening,.is-open)') ||
+      document.activeElement?.matches('textarea,input:not([type=button],[type=submit]),[contenteditable=true]'));
+  }
+
   async function processPendingTarget() {
     if (!pendingTarget) pendingTarget = readPendingTargetFromStorage();
-    if (!pendingTarget) return;
+    if (!pendingTarget || handlingTarget || editingNow()) return;
+    const target = pendingTarget;
     const auth = authState();
     if (!auth.authenticated || !auth.paired) {
-      openPanel();
+      if (!panelOpen && !settingsOpen && promptedTarget !== target) {
+        promptedTarget = target;
+        openPanel();
+      }
       return;
     }
+    handlingTarget = true;
     try {
-      await loadNotifications({ silent: true });
-      const item = findNotification(pendingTarget.eventId) || {
-        event_id: pendingTarget.eventId,
-        target_route: pendingTarget.route || 'today',
-        target_anchor: pendingTarget.anchor || '',
-        category: 'system',
-        entity_type: '',
-        entity_id: '',
-        title: 'OURS 新动态',
-        created_at: new Date().toISOString(),
-      };
+      if (navigator.onLine) await loadNotifications({ silent: true });
+      if (target !== pendingTarget || editingNow()) return;
+      const item = findNotification(target.eventId);
+      if (!item) {
+        if (navigator.onLine) savePendingTarget(null);
+        if (!panelOpen && promptedTarget !== target) {
+          promptedTarget = target;
+          openPanel();
+        }
+        toast(navigator.onLine ? '没有找到这条动态，请查看最新记录。' : '当前离线，恢复联网后再打开这条动态。');
+        return;
+      }
+      if (!entityExists(item) && navigator.onLine && auth.autoSync) {
+        await cloudApi().syncNow();
+      }
+      if (target !== pendingTarget || editingNow() || authState().user?.id !== auth.user?.id) return;
       savePendingTarget(null);
       openNotification(item);
     } catch (error) {
       toast(friendlyError(error));
+    } finally {
+      handlingTarget = false;
+      if (pendingTarget && pendingTarget !== target) resumeTarget();
     }
+  }
+
+  function resumeTarget() {
+    if (!pendingTarget || (!navigator.onLine && promptedTarget === pendingTarget)) return;
+    window.clearTimeout(resumeTimer);
+    resumeTimer = window.setTimeout(() => processPendingTarget().catch(() => {}), 350);
   }
 
   function injectProfileNotificationEntry() {
@@ -789,9 +849,13 @@
     injectProfileNotificationEntry();
     updateBadge();
     updateDeviceStatus();
-    pendingTarget = readPendingTargetFromUrl() || readPendingTargetFromStorage();
-    loadNotifications({ silent: true }).catch(() => {});
-    processPendingTarget().catch(() => {});
+    savePendingTarget(readPendingTargetFromUrl() || readPendingTargetFromStorage());
+    if (pendingTarget) processPendingTarget().catch(() => {});
+    else loadNotifications({ silent: true }).catch(() => {});
+    new MutationObserver(resumeTarget).observe(document.body, {attributes:true, attributeFilter:['class']});
+    document.addEventListener('focusout', resumeTarget);
+    document.addEventListener('close', resumeTarget, true);
+    window.addEventListener('online', resumeTarget);
     pollTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible' && authState().authenticated && authState().paired) {
         loadNotifications({ silent: true }).catch(() => {});
@@ -804,6 +868,7 @@
     injectProfileNotificationEntry();
     if (!authState().authenticated) {
       notifications = [];
+      savePendingTarget(null);
       window.OURS_DEVICE.removeItem(CACHE_KEY);
       updateBadge();
       renderNotifications();
@@ -812,7 +877,8 @@
         .catch(() => {});
       return;
     }
-    loadNotifications({ silent: true }).then(processPendingTarget).catch(() => {});
+    if (pendingTarget) resumeTarget();
+    else loadNotifications({ silent: true }).catch(() => {});
   });
   window.addEventListener('online', () => loadNotifications({ silent: true }).catch(() => {}));
   document.addEventListener('visibilitychange', () => {
@@ -835,7 +901,8 @@
       route: event.data.route || '',
       anchor: event.data.anchor || '',
     });
-    processPendingTarget().catch(() => {});
+    if (editingNow()) toast('先完成当前编辑，关闭后会打开这条动态。');
+    else processPendingTarget().catch(() => {});
   });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, { once: true });

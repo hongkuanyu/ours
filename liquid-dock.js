@@ -15,7 +15,7 @@
 
   function isKeyboardOpen() {
     if (!mobileViewport.matches) return false;
-    if (isEditable(document.activeElement)) return true;
+    if (isEditable(document.activeElement) && !document.activeElement.matches('input[type=checkbox],input[type=radio],input[type=range]')) return true;
     const viewport = window.visualViewport;
     if (!viewport) return false;
     const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight || 0);
@@ -25,7 +25,16 @@
   function syncKeyboardState() {
     window.clearTimeout(keyboardTimer);
     keyboardTimer = window.setTimeout(() => {
-      document.body.classList.toggle('app-keyboard-open', isKeyboardOpen());
+      const open = isKeyboardOpen();
+      const viewport = window.visualViewport;
+      document.body.classList.toggle('app-keyboard-open', open);
+      if (open && viewport && viewport.scale === 1) {
+        document.body.style.setProperty('--keyboard-height', Math.round(viewport.height) + 'px');
+        document.body.style.setProperty('--viewport-top', Math.round(viewport.offsetTop) + 'px');
+      } else {
+        document.body.style.removeProperty('--keyboard-height');
+        document.body.style.removeProperty('--viewport-top');
+      }
     }, 70);
   }
 

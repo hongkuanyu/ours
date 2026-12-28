@@ -105,7 +105,7 @@ window.OURS_HEARTS=(()=>{
     'ours-quiz-results-v1', 'ours-profile-v1', 'ours-events-v1',
     'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1',
     'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1',
-    'ours-relationship-log-v1'
+    'ours-relationship-log-v1', 'ours-form-drafts-v1', 'ours-order-draft-v1'
   ];
   // Legacy game keys remain importable/exportable so older backups do not break.
   const ARRAY_KEYS = new Set([
@@ -116,7 +116,7 @@ window.OURS_HEARTS=(()=>{
   const EMPTY_ARRAY_ON_EXPORT = new Set(['ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1', 'ours-relationship-log-v1']);
   const OBJECT_KEYS = new Set([
     'ours-supper-cart-v2', 'ours-supper-last-order-v2', 'ours-cooking-v1', 'ours-profile-v1',
-    'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1'
+    'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1', 'ours-form-drafts-v1', 'ours-order-draft-v1'
   ]);
   const LIMITS = {
     backupBytes: 120 * 1024 * 1024,
@@ -426,10 +426,21 @@ window.OURS_HEARTS=(()=>{
     return {blob:await writer.close(),count:photos.length};
   }
 
-  async function restoreFile(file) {
+  async function restoreFile(file, confirmRestore) {
+    async function commit(validated, exportedAt) {
+      const summary = {
+        exportedAt, photos: validated.photos.length,
+        memories: JSON.parse(validated.records['ours-memories-v1'] || '[]').length,
+        events: JSON.parse(validated.records['ours-events-v1'] || '[]').length,
+      };
+      if (confirmRestore && !await confirmRestore(summary)) return false;
+      await restoreValidated(validated);
+      return true;
+    }
     if (!file.name.toLowerCase().endsWith('.zip')) {
       if (file.size>LIMITS.backupBytes) throw new Error('JSON 文件过大，请使用 ZIP 备份。');
-      return importData(JSON.parse(await file.text()));
+      const data = JSON.parse(await file.text());
+      return commit(validatePayload(data), data.exportedAt);
     }
     const zip=await zipper();
     const reader=new zip.ZipReader(new zip.BlobReader(file),{useWebWorkers:false,checkSignature:true});
@@ -442,15 +453,16 @@ window.OURS_HEARTS=(()=>{
       const manifest=JSON.parse(await meta.getData(new zip.TextWriter(),{checkSignature:true}));
       if(!Array.isArray(manifest.photos) || entries.length!==manifest.photos.length+1) throw new Error('备份不完整。');
       const validated=validatePayload({...manifest,photos:{}});
-      const ids=new Set();
+      const ids=new Set(), filenames=new Set();
       for(const {id,type,filename,size} of manifest.photos) {
         const entry=index.get(filename);
-        if(typeof id!=='string'||!id||id.length>140||ids.has(id)||!entry||entry.compressionMethod!==0||
+        if(typeof id!=='string'||!id||id.length>140||ids.has(id)||filenames.has(filename)||filename==='ours.json'||!entry||entry.compressionMethod!==0||
           entry.uncompressedSize!==size||size>LIMITS.photoBytes||!/^image\/[a-z0-9.+-]+$/i.test(type))
           throw new Error('备份中的照片清单有误。');
         const blob=await entry.getData(new zip.BlobWriter(type),{checkSignature:true});
         if(blob.size!==size) throw new Error('备份照片不完整。');
         ids.add(id);
+        filenames.add(filename);
         validated.photos.push({id,blob});
       }
       const profile=JSON.parse(validated.records['ours-profile-v1']||'{}');
@@ -458,7 +470,7 @@ window.OURS_HEARTS=(()=>{
       for(const m of JSON.parse(validated.records['ours-memories-v1']||'[]')) {
         if ([m.photoId,...(m.photoIds||[])].some(id=>id&&!ids.has(id))) throw new Error('备份缺少照片。');
       }
-      return await restoreValidated(validated);
+      return await commit(validated, manifest.exportedAt);
     } finally {await reader.close();}
   }
 

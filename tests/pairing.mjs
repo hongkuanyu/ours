@@ -55,6 +55,7 @@ const errors = [];
 const storage=new Map();
 let refuseUpload=false;
 const photosFail = new Set();
+let renewals = 0;
 const shots = 'output/pairing';
 fs.mkdirSync(shots,{recursive:true});
 async function device(index, width) {
@@ -72,6 +73,10 @@ async function device(index, width) {
     const reply=(data,status=200)=>route.fulfill({status, json:data, headers:{'access-control-allow-origin':'*'}});
     if (path.startsWith('/auth/v1/')) {
       if (path.endsWith('/logout')) return reply({});
+      if (url.searchParams.get('grant_type') === 'refresh_token') {
+        renewals++;
+        await new Promise(resolve=>setTimeout(resolve,120));
+      }
       return reply({access_token:'test'+index,expires_in:3600,user:{id,email:`user${index}@example.org`}});
     }
     const key=path.split('/').at(-1);
@@ -216,8 +221,8 @@ try {
     await page.uncheck('#cloudAutoSync');
   }
   await guest.waitForTimeout(1100);
-  const privateKeys=['ours-diary-drafts-v1','ours-gifts-v1','ours-supper-cart-v2'];
-  await guest.evaluate(keys=>keys.forEach((k,i)=>window.OURS_STORE.setJSON(k,i===2?{sample:1}:[{id:'test',title:'private',text:'draft'}])),privateKeys);
+  const privateKeys=['ours-diary-drafts-v1','ours-gifts-v1','ours-supper-cart-v2','ours-form-drafts-v1','ours-order-draft-v1'];
+  await guest.evaluate(keys=>keys.forEach((k,i)=>window.OURS_STORE.setJSON(k,i>=2?{sample:1}:[{id:'test',title:'private',text:'draft'}])),privateKeys);
   await guest.evaluate(()=>window.OURS_CLOUD.syncNow({manual:true}));
   const shared=await call(users[1],'ours_list_records',{p_couple_id:cid});
   assert.deepEqual(shared.filter(row=>privateKeys.includes(row.record_key)),[]);
@@ -383,6 +388,74 @@ try {
     assert.deepEqual(notes.sort(),['B带了伞','六点到','带水','带伞'].sort());
   }
   console.log('PASS: same-field conflict compares both versions and keeps independent edits');
+  const week = async page => page.evaluate(() => {
+    const data = window.OURS_STORE.getJSON('ours-weekly-menu-v1',{});
+    return {span: document.querySelector('#weeklyMenuRange').textContent,
+      items: Object.values(data.slots || {}).map(slot => slot.tempName).sort()};
+  });
+  const plan = async (page, day, meal, name) => {
+    await page.locator('.meal-dates button').nth(day).click();
+    await page.locator('.weekly-slot').nth(meal).click();
+    if (name === null) {
+      page.once('dialog', dialog => dialog.accept());
+      await page.click('#removeWeeklySlot');
+    } else {
+      await page.fill('#weeklyTempDish',name);
+      await page.click('#weeklySlotForm [type=submit]');
+    }
+    await page.waitForSelector('#weeklySlotLayer',{state:'hidden'});
+  };
+  const viewWeek = async page => {
+    await page.goto(root+'#/life/weeklyMenuCard');
+    await page.waitForSelector('.meal-dates');
+    if (await page.isEnabled('#weeklyToday')) await page.click('#weeklyToday');
+  };
+  for(const page of devices) await viewWeek(page);
+  const before = await week(guest);
+  await chef.click('#weeklyNextWeek');
+  await exchange();
+  assert.equal((await week(guest)).span,before.span);
+  assert.notEqual((await week(chef)).span,before.span);
+  await guest.click('#weeklyNextWeek');
+  await guest.context().setOffline(true);
+  await plan(chef,0,0,'手擀面');
+  await plan(guest,1,1,'菌菇汤');
+  assert.ok((await checkAudit(guest)).queue>0);
+  await guest.context().setOffline(false);
+  await exchange();
+  for(const page of devices) assert.deepEqual((await week(page)).items,['手擀面','菌菇汤'].sort());
+  await plan(chef,0,0,'葱油面');
+  await plan(guest,0,0,'拌面');
+  await plan(chef,1,1,'蛋汤');
+  await plan(guest,1,1,'鸡汤');
+  await plan(chef,2,0,'蛋炒饭');
+  await plan(guest,2,1,'牛腩');
+  await sync(chef);
+  await sync(guest);
+  assert.equal((await checkAudit(guest)).conflicts,1);
+  await guest.goto(root+'#/us/cloudSync');
+  assert.match(await conflict.innerText(),/午餐.*拌面/);
+  assert.match(await conflict.innerText(),/午餐.*葱油面/);
+  assert.doesNotMatch(await conflict.innerText(),/牛腩|蛋炒饭/);
+  await conflict.locator('[data-cloud-resolve=remote]').click();
+  await guest.reload();
+  await guest.waitForSelector('.cloud-conflict');
+  assert.match(await conflict.innerText(),/晚餐.*鸡汤/);
+  assert.match(await conflict.innerText(),/晚餐.*蛋汤/);
+  await conflict.locator('[data-cloud-resolve=local]').click();
+  await guest.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
+  await exchange();
+  for(const page of devices) assert.deepEqual((await week(page)).items,['葱油面','鸡汤','牛腩','蛋炒饭'].sort());
+  await viewWeek(guest);
+  await guest.click('#weeklyNextWeek');
+  await plan(chef,0,0,null);
+  await plan(guest,1,1,'玉米汤');
+  await exchange();
+  for(const page of devices) assert.deepEqual((await week(page)).items,['玉米汤','牛腩','蛋炒饭'].sort());
+  for(const page of devices) await plan(page,0,0,'凉面');
+  await exchange();
+  for(const page of devices) assert.deepEqual((await week(page)).items,['凉面','玉米汤','牛腩','蛋炒饭'].sort());
+  console.log('PASS: local week navigation, offline edits, two independent meal resolutions across reload, deletes, identical edits');
   for (const page of devices) {
     await page.goto(root+'#/us/cloudSync');
     await idle(page);
@@ -416,6 +489,48 @@ try {
   console.log('PASS: hearts, concurrent notes and todos, offline catchup, auto sync, logout isolation and return');
   console.log('PASS: empty date on first sync, date edit, conflict, clear, unrelated null rejection');
   console.log('PASS: simultaneous stories and comments, failed upload, retry, photo download on partner device');
+  // Restoring an earlier backup must not broadcast a deletion to a paired device.
+  await guest.goto(root+'#/us/appSiteFooter');
+  await guest.waitForSelector('#exportData');
+  await guest.waitForFunction(()=>window.OURS_CLOUD.getAuth().paired && !window.OURS_CLOUD.getStatus().syncing);
+  const backup = guest.waitForEvent('download');
+  guest.once('dialog',dialog=>dialog.accept());
+  await guest.click('#exportData');
+  const zip=fs.readFileSync(await (await backup).path());
+  await guest.goto(root+'#/memories/daily');
+  await guest.fill('#dailyNoteInput','备份之后的留言');
+  await guest.click('#dailyNoteForm [type=submit]');
+  await chef.waitForFunction(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).some(n=>n.text==='备份之后的留言'),null,{timeout:15000});
+  await guest.goto(root+'#/us/appSiteFooter');
+  await guest.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
+  let warning='';
+  guest.once('dialog',dialog=>{warning=dialog.message();return dialog.accept()});
+  await Promise.all([
+    guest.waitForEvent('load'),
+    guest.setInputFiles('#importDataFile',{name:'ours-backup.zip',mimeType:'application/zip',buffer:zip})
+  ]);
+  await guest.waitForFunction(()=>window.OURS_CLOUD?.getAuth().paired);
+  assert.match(warning,/暂停双人同步/);
+  assert.equal(await guest.evaluate(()=>window.OURS_CLOUD.getAuth().syncEnabled),false);
+  assert.equal(await guest.evaluate(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).some(n=>n.text==='备份之后的留言')),false);
+  assert.equal((await checkAudit(guest)).queue,0);
+  await sync(chef);
+  assert.equal(await chef.evaluate(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).some(n=>n.text==='备份之后的留言')),true);
+  await guest.goto(root+'#/us/cloudSync');
+  await action(guest,'enable-sync');
+  await guest.waitForFunction(()=>window.OURS_CLOUD.getAuth().syncEnabled && !window.OURS_CLOUD.getStatus().syncing);
+  assert.equal(await guest.evaluate(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).some(n=>n.text==='备份之后的留言')),true);
+  console.log('PASS: private ZIP restore pauses sync, partner retains newer note, explicit re-enable reconciles it');
+  await guest.evaluate(()=>{
+    const key='ours-cloud-session-v1';
+    const session=window.OURS_STORE.getJSON(key);
+    window.OURS_STORE.setJSON(key,{...session,expires_at:1,refresh_token:'local-test-only'});
+  });
+  await guest.reload();
+  await guest.waitForFunction(()=>window.OURS_CLOUD?.getAuth()?.paired && document.querySelector('#cloudAutoSync'));
+  await guest.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
+  assert.equal(renewals,1);
+  console.log('PASS: one session renewal during simultaneous startup requests');
   assert.deepEqual(errors,[]);
   console.log('PASS: QR decode, pending invite, signup, roles, membership, denied third user, replay, failed photo sync, timestamps, order receipt, reload');
 } catch(error) {

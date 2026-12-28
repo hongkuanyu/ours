@@ -277,20 +277,13 @@ body[data-table-role] #menu:is(section){scroll-margin-top:var(--app-topbar)}
 #menuEmpty strong{font:600 20px var(--display)}
 #menuEmpty span{font-size:13px;color:var(--app-muted)}
 #menuEmpty button {background:var(--app-wine);color:white;padding:12px 20px;border-radius:30px}
-#orderFab {display:none}
-body.app-shell-ready[data-app-route="life"].has-order .app-main-content {padding-bottom:calc(64px + var(--dock-clearance))}
-body.app-shell-ready[data-app-route="life"]:not(.modal-open,.app-quick-open,.app-keyboard-open) #orderFab.has-items {
-  display:flex;align-items:center;gap:5px;left:auto;right:var(--gutter);bottom:26px;
-  transform:none;opacity:1;pointer-events:auto;z-index:60;min-width:244px;min-height:52px;animation:none;
-  padding:8px 20px;background:#5a2030;color:#fff9ef;border:1px solid #fff4;border-radius:28px;box-shadow:0 6px 15px #49152323
-}
-#orderFab>span,#orderFab b{color:inherit;font:500 14px var(--sans)}
-#orderFab i {display:block;min-width:0;height:auto;width:auto;background:none;color:#fff4d6;font:600 18px Georgia,serif}
-#orderFab.is-popping i{animation:order-count .24s ease}
-@keyframes order-count{50%{transform:scale(1.22)}}
-@media(max-width:899px){
-  body.app-shell-ready[data-app-route="life"]:not(.modal-open,.app-quick-open,.app-keyboard-open) #orderFab.has-items{bottom:calc(89px + env(safe-area-inset-bottom));width:min(calc(100% - 2 * var(--gutter)),460px);right:0;left:0;margin:auto}
-}
+#orderFab {display:inline-flex;justify-content:center;align-items:center;gap:6px;white-space:nowrap}
+#orderFab b{font:inherit}
+#orderFab i{display:none}
+#orderFab.has-items i{display:grid;place-content:center;min-width:21px;min-height:21px;padding-inline:4px;border-radius:24px;background:var(--base);color:white;font:600 13px/1 var(--sans)}
+#orderFab.has-items.is-primary i{background:white;color:var(--base)}
+@media(prefers-reduced-motion:no-preference){#orderFab.is-popping i{animation:order-count .24s ease}}
+@keyframes order-count{50%{transform:scale(1.15)}}
 @media(max-width:699px){
   body[data-table-role] .app-view--life .app-page-intro {padding:18px 20px 17px;gap:12px}
   .app-view--life .app-page-intro-actions button {min-height:38px;padding-inline:16px}
