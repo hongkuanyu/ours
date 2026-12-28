@@ -717,7 +717,7 @@
     $('#orderDrawer').scrollTop = 0;
     $('#viewSavedMeal').focus({preventScroll:true});
     $('#orderDrawer').classList.add('is-success');
-    burstConfetti(window.innerWidth - 90, window.innerHeight - 100);
+    window.OURS_FEEDBACK?.pulse('done');
   }
 
   function repeatOrder(order) {
@@ -800,25 +800,6 @@
       window.setTimeout(() => $('#menu').scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' }), 180);
     });
   }
-  function burstConfetti(x, y) {
-    if (reducedMotion) return;
-    const layer = document.createElement('div');
-    layer.className = 'confetti-layer';
-    const colors = ['#d9b36f', '#efe2c7', '#8b322c', '#7088a4'];
-    for (let index = 0; index < 26; index += 1) {
-      const piece = document.createElement('i');
-      piece.style.setProperty('--x', `${x}px`);
-      piece.style.setProperty('--y', `${y}px`);
-      piece.style.setProperty('--dx', `${(Math.random() - 0.5) * 320}px`);
-      piece.style.setProperty('--dy', `${-60 - Math.random() * 220}px`);
-      piece.style.setProperty('--r', `${Math.random() * 540}deg`);
-      piece.style.background = colors[index % colors.length];
-      layer.appendChild(piece);
-    }
-    document.body.appendChild(layer);
-    window.setTimeout(() => layer.remove(), 1800);
-  }
-
   const HEART_KEY = 'ours-supper-heart-v2';
 
   function bindHeart() {
@@ -837,6 +818,7 @@
         if(!window.OURS_STORE.setJSON(HEART_KEY,hearts.add(read())))throw Error();
       }catch{return showToast('爱心未保存，请检查本机存储。')}
       document.dispatchEvent(new CustomEvent('ours:data-changed',{detail:{source:'heart'}}));
+      window.OURS_FEEDBACK?.pulse('select');
       button.classList.remove('is-pulsing');
       void button.offsetWidth;
       button.classList.add('is-pulsing');

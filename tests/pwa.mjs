@@ -5,7 +5,7 @@ import path from 'node:path';
 import http from 'node:http';
 import {chromium} from 'playwright';
 
-const preview = path.resolve('output/pwa');
+const preview = path.resolve(process.argv.includes('--duo')?'output/phase2/app':'output/pwa');
 const production = path.resolve('_site');
 const dir = 'output/phase1';
 fs.mkdirSync(dir, {recursive:true});
@@ -102,6 +102,9 @@ try {
   console.log('PASS: synthetic native-prompt cancellation, manual fallback and installed state');
 
   await visit('plans');
+  assert.equal(await page.locator('[data-select-day]').count(),7);
+  await tap('#calendarMonthLabel');
+  assert.ok(await page.locator('[data-select-day]').count()>=28);
   await tap('#scheduleNextMonth');
   const picked = await page.locator('[data-select-day]').evaluateAll(buttons=>buttons[16].dataset.selectDay);
   await tap('[data-select-day="'+picked+'"]');

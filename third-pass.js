@@ -5,7 +5,7 @@
     home: '今天', recent: '近期', schedule: '约会', menu: '点菜', memories: '点滴', wishes: '愿望',
     relationshipLog: '关系日志', daily: '每日心里话', us: '我们',
   };
-  const shellSelectors = ['main', '.site-footer', '.mobile-dock', '.order-fab'];
+  const shellSelectors = ['#appMainContent, body > main', '.site-footer', '.mobile-dock', '.order-fab'];
   let menuTrigger = null;
   let sectionFrame = 0;
   let mediaFrame = 0;
@@ -123,7 +123,7 @@
   }
   function markImage(img) {
     if (!(img instanceof HTMLImageElement) || img.hasAttribute('data-time-photo') || img.dataset.mediaBound === 'true') return;
-    if (!img.getAttribute('src') || img.closest('.shore,.meal-picture,.dish-visual')) return;
+    if (!img.getAttribute('src') || img.closest('.shore,.meal-picture,.dish-visual,.photo-stage')) return;
     img.dataset.mediaBound = 'true';
     img.decoding = 'async';
     if (!img.closest('.hero') && !img.hasAttribute('loading')) img.loading = 'lazy';

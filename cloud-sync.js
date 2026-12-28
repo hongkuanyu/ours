@@ -67,7 +67,7 @@
   let signupMode = false;
   let lookupFailed = false;
   let requestId = 0;
-  let enteringCode = false;
+  let enteringCode = pair.intent()==='join';
   let authEmail = '';
   const joined = () => Boolean(session?.access_token && couple?.id && pairStatus?.partner_joined_at);
 
@@ -132,6 +132,8 @@
     if (/failed to fetch|networkerror|load failed|fetch failed|econnreset|connection reset/i.test(message)) {
       return '暂时连不上双人空间，请检查网络后重试。';
     }
+    if (/OURS_NOTE_(AUTHOR|WITHDRAWN)/.test(message)) return '这条心里话已撤回或只能由原作者修改。本机文字仍保留，请核对留言。';
+    if (/OURS_NOTE_FORMAT/.test(message)) return '有一条旧留言格式异常，请先导出备份。';
     if (/INVITE_INVALID_OR_EXPIRED/.test(message)) return '邀请已过期或已用过，请对方重新生成二维码。';
     if (/COUPLE_FULL/.test(message)) return '这个空间已经有两位成员了。';
     if (/ALREADY_IN_COUPLE/.test(message)) return '你已经有双人空间了，请重新登录查看。';
@@ -278,6 +280,7 @@
     try { if (session?.access_token) await apiFetch('/auth/v1/logout', { method: 'POST' }); } catch {}
     clearTimeout(syncTimer);
     pair.forget();
+    pair.clearIntent();
     session=null;
     window.OURS_DEVICE.changeSession(null);
   }
@@ -349,8 +352,91 @@
     saveLocal(queueKey, queue);
   }
 
+  const notesKey = 'ours-daily-notes-v1';
+  let savedSnapshot = '', savedNotes = new Map();
+  function acknowledgedNotes() {
+    const raw = getMeta(notesKey).raw;
+    if (raw !== savedSnapshot) {
+      savedSnapshot = raw;
+      const rows = JSON.parse(raw || '[]');
+      savedNotes = new Map((Array.isArray(rows) ? rows : []).map(n => [n.id,n]));
+    }
+    return savedNotes;
+  }
+  function noteState(note) {
+    if (!session?.access_token || !couple?.id) return '仅本机';
+    const saved = acknowledgedNotes().get(note.id);
+    if (saved && canonical(note) === canonical(saved)) return '已同步';
+    if (!settings.syncEnabled) return '本机保存 · 同步暂停';
+    if (conflicts[notesKey]) return '需确认修改';
+    if (!navigator.onLine) return '已存本机 · 等待联网';
+    if (syncing) return '同步中';
+    if (lastError) return '同步失败 · 重试';
+    return settings.autoSync ? '待同步' : '待手动同步';
+  }
+
+  // Repair queued changes from pre-author-protection clients. A private copy
+  // stays on this device if a user had typed over someone else's original.
+  function retainPrivateNotes(copies) {
+    const recovered=store.getJSON('ours-private-note-copies',[]);
+    for (const n of copies) if (!recovered.some(m=>m.id===n.id && m.text===n.text)) {
+      recovered.push({id:n.id,text:String(n.text||''),date:n.date});
+    }
+    if (!store.setJSON('ours-private-note-copies',recovered)) throw Error('本机空间不足，暂未处理旧版留言。');
+  }
+  function reconcileWithdrawn(item,message) {
+    if (item.key!==notesKey || !message.startsWith('OURS_NOTE_WITHDRAWN:')) return false;
+    const ids=new Set(JSON.parse(message.slice(message.indexOf(':')+1)));
+    const latest=store.getJSON(notesKey,[]);
+    if (!Array.isArray(latest) || !item.payload.some(n=>ids.has(n.id))) return false;
+    const copies=latest.filter(n=>ids.has(n.id));
+    if (copies.length) {
+      retainPrivateNotes(copies);
+      if (!store.setJSON(notesKey,latest.filter(n=>!ids.has(n.id)))) throw Error('本机空间不足，未能处理已撤回的留言。');
+    }
+    removeQueueKey(notesKey);
+    enqueueLocalChange(notesKey);
+    remoteAppliedThisSync=true;
+    document.dispatchEvent(new CustomEvent('ours:notes-reconciled'));
+    return true;
+  }
+  function guardLocalNotes() {
+    const list = store.getJSON(notesKey, null);
+    if (!Array.isArray(list)) return;
+    const base = acknowledgedNotes();
+    const role = couple?.role;
+    const kept = [], copies = [];
+    const seen = new Set();
+    for (const n of list) {
+      const previous = base.get(n.id);
+      seen.add(n.id);
+      if (previous && previous.by !== role) {
+        if (n.text !== previous.text) copies.push(n);
+        kept.push(previous);
+      } else if (n.by === 'local' && n.pendingAuthor && !previous) {
+        const {pendingAuthor, ...note} = n;
+        kept.push({...note,by:role});
+      } else if (previous) {
+        kept.push({...n, by:previous.by, createdAt:previous.createdAt, replyTo:previous.replyTo});
+      } else if (getMeta(notesKey).version && ['owner','member'].includes(n.by) && n.by !== role) {
+        copies.push(n);
+      } else kept.push(n);
+    }
+    for (const n of base.values()) if (n.by !== role && !seen.has(n.id)) kept.push(n);
+    const equivalent = base.size && canonical(kept) === canonical([...base.values()]);
+    if (canonical(kept) === canonical(list)) {
+      if (equivalent && currentRaw(notesKey) !== getMeta(notesKey).raw) store.setJSON(notesKey,[...base.values()]);
+      return;
+    }
+    if (copies.length) retainPrivateNotes(copies);
+    if (!store.setJSON(notesKey,equivalent ? [...base.values()] : kept)) throw Error('本机空间不足，无法保留原留言。');
+    remoteAppliedThisSync = true;
+    document.dispatchEvent(new CustomEvent('ours:notes-reconciled'));
+  }
+
   function enqueueLocalChange(key, { force = false } = {}) {
     if (!localRecordKeys.includes(key) || !couple?.id || !cloudEnabled || !settings.syncEnabled) return false;
+    if (key === notesKey) guardLocalNotes();
     const raw = currentRaw(key);
     if (raw === null || (!force && raw === getMeta(key).raw)) {
       // Edits can be reverted while offline, before the queued change was sent.
@@ -498,17 +584,30 @@
     const pending = queue.slice();
     for (const item of pending) {
       if (!queue.includes(item) || conflicts[item.key]) continue;
-      const response = await rpc('ours_push_record', {
-        p_couple_id: couple.id,
-        p_record_key: item.key,
-        p_payload: item.payload,
-        p_base_version: item.baseVersion,
-        p_mutation_id: item.mutationId,
-        p_notify: item.notify === true,
-      });
+      let response;
+      try {
+        response=await rpc('ours_push_record', {
+          p_couple_id: couple.id,
+          p_record_key: item.key,
+          p_payload: item.payload,
+          p_base_version: item.baseVersion,
+          p_mutation_id: item.mutationId,
+          p_notify: item.notify === true,
+        });
+      } catch(error) {
+        if (reconcileWithdrawn(item,error.message)) continue;
+        throw error;
+      }
       const row = Array.isArray(response) ? response[0] : response;
       if (row?.status === 'ok') {
-        setMeta(item.key, row.version, item.raw);
+        // Retried mutations may receive a fresher server snapshot than the submitted one.
+        if (item.key === notesKey && Array.isArray(row.payload) && canonical(row.payload)!==canonical(item.payload)) {
+          setMeta(item.key, row.version, JSON.stringify(row.payload));
+          if (currentRaw(item.key) === item.raw) {
+            applyRemoteRecord(item.key,row.payload,row.version);
+            remoteAppliedThisSync = true;
+          }
+        } else setMeta(item.key, row.version, item.raw);
         removeQueueKey(item.key);
         // A second edit may have arrived while this request was in flight.
         enqueueLocalChange(item.key);
@@ -670,7 +769,7 @@
       Object.values(value).forEach(collect);
     };
     for (const key of ['ours-profile-v1','ours-memories-v1','ours-cooking-v1']) collect(store.getJSON(key,null));
-    const tasks = [...referenced].filter(id=>!remoteMap.has(id)||!localIds.has(id));
+    const tasks = [...referenced].filter(id=>typeof id==='string' && !id.startsWith('draft-photo-') && (!remoteMap.has(id)||!localIds.has(id)));
     let missing = 0;
     for (const [i,id] of tasks.entries()) {
       const local=localIds.has(id) ? await store.getPhoto(id) : null;
@@ -860,7 +959,6 @@
     }).join('')}</div>`;
   }
 
-  const consent = '开启后，档案、照片、已保存的心里话、点单和共同计划会同步给对方。此版本不再同步草稿、未提交的菜和礼物清单。';
 
   function accountLine() {
     return `<div class="cloud-account"><span>${escapeHTML(session.user?.email || '已登录')}</span>
@@ -868,11 +966,12 @@
   }
 
   function authForm(incoming) {
+    const welcome=enteringCode?'加入对方的空间':pair.intent()==='create'?'创建我们的空间':'欢迎回来';
     return `<form id="cloudAuthForm" class="cloud-auth-form">
       <div class="cloud-form-intro">
-        <strong>${incoming ? '收到一份邀请' : signupMode ? '创建你的账号' : '欢迎回来'}</strong>
+        <strong>${incoming ? '收到一份邀请' : signupMode ? '创建你的账号' : welcome}</strong>
         <small>${incoming ? '邀请已保留。用你自己的邮箱登录或注册，下一步确认加入。'
-          : '两人各用自己的邮箱。登录后可以创建空间，或用对方的邀请加入。'}</small>
+          : enteringCode?'先用自己的邮箱登录或注册，再粘贴对方的邀请。':'两人各用自己的邮箱。登录后可以创建空间，或用对方的邀请加入。'}</small>
       </div>
       <div class="cloud-fields">
         <label class="field">邮箱<input id="cloudEmail" type="email" autocomplete="email" required value="${escapeHTML(authEmail)}" placeholder="你的邮箱"></label>
@@ -887,11 +986,10 @@
   function setupForm(incoming) {
     const joining = incoming || enteringCode;
     return `<div class="cloud-pair-card">
-      <strong>${joining ? '我来点菜' : '我来做饭'}</strong>
-      <small>${joining ? '加入后，你会看到自己的菜单，点好的菜会同步到对方的厨房。'
-        : '创建后会显示专属二维码，邀请对方用手机相机扫码加入。'}</small>
+      <strong>${joining ? '加入对方的空间' : '创建我们的空间'}</strong>
+      <small>${joining ? '确认邀请来自你认识的人。' : '创建后可以发链接，或让对方扫码加入。'}你们都能点菜，每一餐再决定谁来做。</small>
       ${joining && !incoming ? `<label class="field">邀请链接或邀请码<input id="cloudInviteCode" autocomplete="off" placeholder="粘贴对方的邀请"></label>` : ''}
-      <small>${consent}</small>
+      ${pair.sharingPreview()}
       <button class="primary-button" type="button" data-cloud-action="${joining ? 'join-couple' : 'create-couple'}">${joining ? '确认加入并同步' : '创建空间并同步'}</button>
       <button type="button" data-cloud-action="${joining ? 'cancel-invite' : 'enter-code'}">${joining ? '取消加入' : '已有邀请？粘贴链接或邀请码'}</button>
     </div>${accountLine()}`;
@@ -917,7 +1015,7 @@
       ? `<div class="cloud-actions"><button class="primary-button" type="button" data-cloud-action="sync">立即同步</button>
         <label class="cloud-toggle"><input id="cloudAutoSync" type="checkbox" ${settings.autoSync !== false ? 'checked' : ''}> 自动同步</label>
         <button type="button" data-cloud-action="disable-sync">暂停同步</button></div>`
-      : `<div class="cloud-consent"><small>${consent}</small><button class="primary-button" type="button" data-cloud-action="enable-sync">确认并开启双向同步</button></div>`;
+      : `<div class="cloud-consent">${pair.sharingPreview()}<button class="primary-button" type="button" data-cloud-action="enable-sync">确认并开启双向同步</button></div>`;
     const displayName=(label,name)=>label===name?label:label+' · '+escapeHTML(name);
     return `${invitationCard()}
       ${Object.keys(conflicts).length ? `<div class="cloud-conflicts"><h3>选择要保留的记录</h3>${renderConflicts()}</div>` : ''}
@@ -957,7 +1055,7 @@
     if(logged && active && review) badge.textContent='有修改待确认';
     badge.dataset.state = joined() && !pairError && !review && navigator.onLine ? 'connected' : 'local';
     pair.updateViews(active ? couple.role : '', pairStatus ? joined() : null, logged, incoming);
-    const authState = `auth-${signupMode}-${Boolean(incoming)}`;
+    const authState = `auth-${signupMode}-${Boolean(incoming)}-${pair.intent()}`;
     let notice = '';
     if (incoming === 'invalid') notice = '邀请链接不完整，请重新扫码或粘贴邀请码。';
     else if (incoming && active) notice = '当前账号已有空间，不能重复加入。';
@@ -1031,7 +1129,7 @@
       if (action === 'retry-account') return await restoreCloudSession();
       if (action === 'logout') return await signOut();
       if (action === 'enter-code') { enteringCode = true; return; }
-      if (action === 'cancel-invite') { enteringCode = false; pair.forget(); return; }
+      if (action === 'cancel-invite') { enteringCode = false; pair.forget(); pair.clearIntent();return; }
       if (action === 'create-couple' || action === 'join-couple') {
         if (action === 'create-couple') {
           await createCouple();
@@ -1041,6 +1139,7 @@
           const code = pair.pending() || $('#cloudInviteCode')?.value;
           await acceptInvite(code);
         }
+        pair.clearIntent();
         await refreshPair();
         await enableSync();
         return;
@@ -1120,6 +1219,11 @@
     if (!lastError && couple?.id && settings.syncEnabled && settings.autoSync !== false) scheduleSync();
   }
 
+  document.addEventListener('ours:pair-intent',()=>{
+    enteringCode=pair.intent()==='join';
+    authEmail=$('#cloudEmail')?.value.trim()||authEmail;
+    renderCloudPanel();
+  });
   document.addEventListener('ours:invite-received', renderCloudPanel);
   document.addEventListener('ours:cooking-changed', () => {
     if (session?.access_token && !applyingRemote) scheduleSync();
@@ -1184,6 +1288,7 @@
     pauseForImport, afterImport,
     acceptInvite,
     syncNow,
+    noteState,
     isOrderSynced: () => {
       const key = 'ours-supper-last-order-v2';
       return Boolean(currentRaw(key)) && currentRaw(key) === getMeta(key).raw && !conflicts[key];

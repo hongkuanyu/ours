@@ -429,7 +429,8 @@
     renderHomeWeek();
     renderReminders();
     document.dispatchEvent(new CustomEvent('ours:data-changed'));
-    api.toast(index >= 0 ? '这次约会已经更新。' : '约会已经写进我们的日程。');
+    const target=activeRoute()==='plans'?$('#addEvent'):$('#todayCover [data-app-action=new-event]');
+    window.OURS_FEEDBACK?.saved(target,index>=0?'已更新':'已安排');
   }
 
   function deleteEventById(id) {
@@ -470,53 +471,108 @@
     return query ? `https://map.baidu.com/search/${encodeURIComponent(query)}` : '';
   }
 
-  function renderEventCard(event) {
+  function renderEventTools(event) {
     const prepDone = event.prepItems.filter((item) => item.done).length;
     const memory = event.memoryId ? api.getAllMemories().find((item) => item.id === event.memoryId) : null;
-    return `<article class="schedule-event-card status-${event.status}" data-event-card="${escapeHTML(event.id)}">
-      <button class="event-card-main" type="button" data-event-open="${escapeHTML(event.id)}">
-        <span class="event-card-date"><time>${escapeHTML(event.date)}</time><i>${event.allDay ? '全天' : `${escapeHTML(event.startTime || '待定')}${event.endTime ? `–${escapeHTML(event.endTime)}` : ''}`}</i></span>
-        <span class="event-card-copy"><strong>${escapeHTML(event.title)}</strong><small>${escapeHTML(event.placeName || event.address || '地点待定')} · ${eventStatusLabel(event)}</small></span>
-        <span class="event-card-status">${escapeHTML(eventStatusLabel(event))}</span>
-      </button>
-      ${event.prepItems.length ? `<div class="event-prep">${event.prepItems.map((item) => `<label><input type="checkbox" data-prep-event="${escapeHTML(event.id)}" data-prep-id="${escapeHTML(item.id)}" ${item.done ? 'checked' : ''} /><span>${escapeHTML(item.text)}</span></label>`).join('')}<small>${prepDone}/${event.prepItems.length} 项准备完成</small></div>` : ''}
+    return `${event.prepItems.length ? `<div class="event-prep">${event.prepItems.map((item) => `<label><input type="checkbox" data-prep-event="${escapeHTML(event.id)}" data-prep-id="${escapeHTML(item.id)}" ${item.done ? 'checked' : ''} /><span>${escapeHTML(item.text)}</span></label>`).join('')}<small>${prepDone}/${event.prepItems.length} 项准备完成</small></div>` : ''}
       <div class="event-card-actions">
         ${event.budget !== '' ? `<span>预算 ¥${escapeHTML(event.budget)}${event.actualCost !== '' ? ` · 实花 ¥${escapeHTML(event.actualCost)}` : ''}</span>` : '<span></span>'}
         ${eventMapUrl(event) ? `<a href="${escapeHTML(eventMapUrl(event))}" target="_blank" rel="noopener noreferrer">地图 ↗</a>` : ''}
         <button type="button" data-event-copy="${escapeHTML(event.id)}">复制</button>
         <button type="button" data-event-remove="${escapeHTML(event.id)}">删除</button>
         <button type="button" data-event-memory="${escapeHTML(event.id)}">${memory ? '查看回忆' : event.status === 'completed' ? '收进回忆' : '留下回忆'}</button>
-      </div>
+      </div>`;
+  }
+
+  function renderEventCard(event) {
+    return `<article class="schedule-event-card status-${event.status}" data-event-card="${escapeHTML(event.id)}">
+      <button class="event-card-main" type="button" data-event-open="${escapeHTML(event.id)}">
+        <span class="event-card-date"><time>${escapeHTML(event.date)}</time><i>${event.allDay ? '全天' : `${escapeHTML(event.startTime || '待定')}${event.endTime ? `–${escapeHTML(event.endTime)}` : ''}`}</i></span>
+        <span class="event-card-copy"><strong>${escapeHTML(event.title)}</strong><small>${escapeHTML(event.placeName || event.address || '地点待定')} · ${eventStatusLabel(event)}</small></span>
+        <span class="event-card-status">${escapeHTML(eventStatusLabel(event))}</span>
+      </button>
+      ${renderEventTools(event)}
     </article>`;
   }
 
-  let selectedDay = todayISO();
+  let selectedDay=todayISO(), monthExpanded=false;
+  function upcoming(event, now=new Date()) {
+    if (!['planned','confirmed'].includes(event.status) || event.date<todayISO()) return false;
+    if (event.date>todayISO() || event.allDay || !event.startTime) return true;
+    const [h,m]=(event.endTime||event.startTime).split(':').map(Number);
+    return now.getHours()*60+now.getMinutes()<=h*60+m+(event.endTime?0:60);
+  }
+  function renderAgendaLead(filtered) {
+    const list=scheduleView==='list', date=parseDate(selectedDay);
+    const title=list?'全部安排':date.getMonth()+1+'月'+date.getDate()+'日';
+    const hint=list?'按日期排列':(selectedDay===todayISO()?'今天 · ':'')+DAY_NAMES[date.getDay()];
+    $('#agendaTitle').innerHTML=`<strong>${title}</strong><small>${hint}</small>`;
+    const selected=list?[]:filtered.filter(e=>e.date===selectedDay);
+    const next=selected.find(e=>upcoming(e)) || selected[0] || filtered.find(e=>upcoming(e));
+    const lead=$('#agendaLead');
+    const status=scheduleStatus==='all'?'':`<button type="button" class="filter-chip" data-all-events>${escapeHTML(STATUS_LABELS[scheduleStatus])}　×</button>`;
+    const back=list?'<button type="button" data-show-calendar>返回日历</button>':'';
+    const expanded=lead.querySelector('details[open]')?.closest('[data-event-card]')?.dataset.eventCard;
+    let content='';
+    if (!list && next) {
+      const onDay=next.date===selectedDay;
+      const time=next.allDay?'全天':[next.startTime,next.endTime].filter(Boolean).join('–');
+      const when=[onDay?eventStatusLabel(next):'下一次见面 · '+formatDate(next.date),time,next.placeName||next.address].filter(Boolean).join(' · ');
+      const prep=next.prepItems.length?'准备 '+next.prepItems.filter(p=>p.done).length+'/'+next.prepItems.length+' · ':'';
+      const id=escapeHTML(next.id);
+      content=`<article class="schedule-event-card" data-event-card="${id}">
+        <button type="button" class="agenda-peek" data-event-open="${id}">
+          <small>${escapeHTML(when)}</small>
+          <strong>${escapeHTML(next.title)}</strong>${window.OURS_APP_SHELL?.icon('chevron')||'›'}
+        </button>
+        <details ${expanded===next.id?'open':''}>
+          <summary>${prep}更多操作</summary>
+          ${renderEventTools(next)}
+        </details></article>`;
+    }
+    lead.innerHTML=(status||back?'<div class="agenda-tags">'+back+status+'</div>':'')+content;
+    return next;
+  }
   function renderCalendar() {
-    const year = calendarDate.getFullYear(), month = calendarDate.getMonth();
-    const first = new Date(year, month, 1), gridStart = startOfWeek(first);
-    const filtered = filteredEvents();
-    const inMonth = filtered.filter(event=>event.date.startsWith(dateToISO(first).slice(0,7)));
-    if(!selectedDay.startsWith(dateToISO(first).slice(0,7))) selectedDay=inMonth[0]?.date || dateToISO(first);
-    $('#calendarMonthLabel').textContent = year+' 年 '+(month+1)+' 月';
+    const year=calendarDate.getFullYear(), month=calendarDate.getMonth();
+    const first=new Date(year,month,1), end=new Date(year,month+1,0);
+    const filtered=filteredEvents();
+    const prefix=dateToISO(first).slice(0,7);
+    const inMonth=filtered.filter(event=>event.date.startsWith(prefix));
+    if (!selectedDay.startsWith(prefix)) selectedDay=inMonth[0]?.date||dateToISO(first);
+    const gridStart=startOfWeek(monthExpanded?first:parseDate(selectedDay));
+    const weeks=monthExpanded?Math.ceil((dayDiff(end,gridStart)+1)/7):1;
+    const label=$('#calendarMonthLabel');
+    label.textContent=year+' 年 '+(month+1)+' 月';
+    label.setAttribute('aria-expanded',String(monthExpanded));
+    label.setAttribute('aria-label',label.textContent+(monthExpanded?'，收起月历':'，展开月历'));
+    $('#schedulePrevMonth').setAttribute('aria-label',monthExpanded?'上个月':'上周');
+    $('#scheduleNextMonth').setAttribute('aria-label',monthExpanded?'下个月':'下周');
     const cells=[];
-    const end = new Date(year,month+1,0);
-    const weeks = Math.ceil((dayDiff(end,gridStart)+1)/7);
-    for(let i=0;i<weeks*7;i++){
+    const days=new Set();
+    for (let i=0;i<weeks*7;i++){
       const date=addDays(gridStart,i), iso=dateToISO(date);
+      days.add(iso);
       const count=filtered.filter(e=>e.date===iso).length;
-      cells.push(`<button type="button" class="day-cell ${date.getMonth()!==month?'outside':''}" data-select-day="${iso}"
+      cells.push(`<button type="button" class="day-cell ${monthExpanded&&date.getMonth()!==month?'outside':''}" data-select-day="${iso}"
         aria-pressed="${iso===selectedDay}" ${iso===todayISO()?'aria-current="date"':''}
         aria-label="${iso}，${count} 项安排">${date.getDate()}${count?'<i></i>':''}</button>`);
     }
     const relevant=filtered.filter(e=>e.date===selectedDay);
+    const lead=renderAgendaLead(filtered);
+    const rest=relevant.filter(e=>e!==lead);
+    const others=(monthExpanded?inMonth:filtered.filter(e=>days.has(e.date))).filter(e=>e.date!==selectedDay&&e!==lead);
+    const summary=relevant.length?(rest.length?'当天还有 '+rest.length+' 项安排':'当天共 1 项安排')
+      :scheduleStatus==='all'?'这天还没有安排':'这天没有匹配的安排';
     $('#scheduleCalendar').innerHTML=`<div class="month-sheet"><div class="calendar-weekdays">${Array.from('一二三四五六日',d=>'<span>周'+d+'</span>').join('')}</div>
       <div class="calendar-grid">${cells.join('')}</div></div>
-      <section class="day-agenda"><header><strong>${formatDate(selectedDay)}</strong><button data-event-add-date="${selectedDay}">＋ 安排这天</button></header>
-      ${relevant.map(renderEventCard).join('')||'<p>这天还没有安排</p>'}
-      ${inMonth.some(e=>e.date!==selectedDay)?'<h3>本月其他安排</h3>'+inMonth.filter(e=>e.date!==selectedDay).map(renderEventCard).join(''):''}</section>`;
+      <section class="day-agenda"><header><strong>${summary}</strong><button data-event-add-date="${selectedDay}">＋ ${relevant.length?'再加一项':'安排这天'}</button></header>
+      ${rest.map(renderEventCard).join('')}
+      ${others.length?'<h3>'+(monthExpanded?'本月':'本周')+'其他安排</h3>'+others.map(renderEventCard).join(''):''}</section>`;
   }
 
   function renderScheduleList() {
+    renderAgendaLead(filteredEvents());
     const upcoming = filteredEvents().filter(event=>scheduleStatus!=='all'||event.status!=='cancelled').sort((a,b)=>Number(a.date<todayISO())-Number(b.date<todayISO()));
     $('#scheduleList').innerHTML = upcoming.length ? upcoming.map(renderEventCard).join('') : '<div class="empty-state"><strong>这段时间还没有计划</strong><p>安排一次见面，让下一次期待有具体的日期。</p><button type="button" data-event-add>安排第一次约会</button></div>';
   }
@@ -524,7 +580,11 @@
   function renderSchedule() {
     $('#scheduleCalendar').hidden = scheduleView !== 'calendar';
     $('#scheduleList').hidden = scheduleView !== 'list';
-    $$('#scheduleViewToggle button').forEach((button) => button.classList.toggle('is-active', button.dataset.scheduleView === scheduleView));
+    $$('#scheduleViewToggle button').forEach(button=>{
+      const active=button.dataset.scheduleView===scheduleView;
+      button.classList.toggle('is-active',active);
+      button.setAttribute('aria-pressed',String(active));
+    });
     if (scheduleView === 'calendar') renderCalendar();
     else renderScheduleList();
   }
@@ -790,7 +850,7 @@
   }
 
   function homeUpcomingEvent() {
-    return nextEvent();
+    return events.filter(e=>upcoming(e)).sort((a,b)=>(a.date+a.startTime).localeCompare(b.date+b.startTime))[0];
   }
 
   function renderHomeWeek() {
@@ -810,12 +870,13 @@
     const dueReminders = collectDerivedReminders().filter((item) => item.triggerDate <= todayISO());
     if ($('#openRemindersFromHome')) $('#openRemindersFromHome').textContent = `提醒中心${dueReminders.length ? ` · ${dueReminders.length}` : ''} ↗`;
     const notes=store.getJSON('ours-daily-notes-v1',[]);
-    const note=Array.isArray(notes)?notes.filter(n=>n?.text).sort((a,b)=>String(b.updatedAt||b.date).localeCompare(String(a.updatedAt||a.date)))[0]:null;
+    const folded=new Set(store.getJSON('ours-folded-notes',[]));
+    const note=Array.isArray(notes)?notes.filter(n=>n?.text && !folded.has(n.id)).sort((a,b)=>String(b.updatedAt||b.date).localeCompare(String(a.updatedAt||a.date)))[0]:null;
     const author=note && ['owner','member'].includes(note.by)? window.OURS_NAMES.name(note.by):'最近';
     const days=next?dayDiff(parseDate(next.date),now):0;
     grid.innerHTML = `
       ${note?`<button class="home-line note-line" data-read-note="${escapeHTML(note.id)}"><span>${escapeHTML(author)}的心里话</span><strong>${escapeHTML(note.text)}</strong><small>${escapeHTML(note.date)}</small></button>`:''}
-      <button class="home-line" data-home-action="event">
+      <button class="home-line" data-home-action="event" ${next?'':'hidden'}>
         <span>下一次见面</span><strong>${next ? escapeHTML(next.title) : '选个日子见面吧'}</strong>
         <small>${next ? [formatDate(next.date), !next.allDay && next.startTime,next.placeName].filter(Boolean).map(escapeHTML).join(' · ') : '添加约会'}</small>
         <b>${next ? (days===0?'今天':days+' 天后'):'＋'}</b>
@@ -999,16 +1060,35 @@
     $('#eventForm')?.addEventListener('submit', saveEventForm);
     $('#eventAllDay')?.addEventListener('change', toggleEventTimeFields);
     $('#deleteEvent')?.addEventListener('click', () => deleteEventById($('#eventId').value));
+    const toggleTools=visible=>{
+      $('#scheduleTools').hidden=!visible;
+      $('#scheduleOptions').setAttribute('aria-expanded',String(visible));
+    };
+    $('#scheduleOptions').onclick=()=>toggleTools($('#scheduleTools').hidden);
+    $('#agendaLead').onclick=e=>{
+      if (e.target.closest('[data-all-events]')) { scheduleStatus='all';$('#scheduleStatusFilter').value='all';renderSchedule(); }
+      if (e.target.closest('[data-show-calendar]')) { scheduleView='calendar';renderSchedule(); }
+    };
     $('#scheduleViewToggle')?.addEventListener('click', (event) => {
       const button = event.target.closest('[data-schedule-view]');
       if (!button) return;
-      scheduleView = button.dataset.scheduleView;
+      scheduleView=button.dataset.scheduleView;
+      toggleTools(false);
       renderSchedule();
     });
-    $('#schedulePrevMonth')?.addEventListener('click', () => { calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() - 1, 1); renderCalendar(); });
-    $('#scheduleNextMonth')?.addEventListener('click', () => { calendarDate = new Date(calendarDate.getFullYear(), calendarDate.getMonth() + 1, 1); renderCalendar(); });
+    function shiftCalendar(direction) {
+      if (monthExpanded) calendarDate=new Date(calendarDate.getFullYear(),calendarDate.getMonth()+direction,1);
+      else {
+        calendarDate=addDays(parseDate(selectedDay),7*direction);
+        selectedDay=dateToISO(calendarDate);
+      }
+      renderCalendar();
+    }
+    $('#calendarMonthLabel').onclick=()=>{ monthExpanded=!monthExpanded;renderCalendar(); };
+    $('#schedulePrevMonth').onclick=()=>shiftCalendar(-1);
+    $('#scheduleNextMonth').onclick=()=>shiftCalendar(1);
     $('#scheduleToday')?.addEventListener('click', () => { selectedDay=todayISO(); calendarDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1); renderCalendar(); });
-    $('#scheduleStatusFilter')?.addEventListener('change', (event) => { scheduleStatus = event.target.value; renderSchedule(); });
+    $('#scheduleStatusFilter')?.addEventListener('change', (event) => { scheduleStatus = event.target.value; toggleTools(false);renderSchedule(); });
     $('#exportCalendarIcs')?.addEventListener('click', exportCalendar);
     document.body.addEventListener('click', (event) => {
       const day=event.target.closest('[data-select-day]');
@@ -1248,14 +1328,16 @@
       if(e.detail.anchor==='appSiteFooter')queueMicrotask(showBackupInfo);
     });
     document.addEventListener('ours:photo-changed',()=>{if(activeRoute()==='us')showBackupInfo()});
-    window.setInterval(() => { if (activeRoute() === 'today') renderHomeWeek(); }, 60000);
+    window.setInterval(() => {
+      if (activeRoute()==='today') {renderHomeWeek();window.OURS_PAIR?.refresh();}
+    },60000);
   }
 
   window.OURS_LIFE_TOOLS = {
     openEventEditor,
     openSearch,
     events: () => events.slice(),
-    nextEvent, annualDate, dayDiff,
+    nextEvent, homeUpcomingEvent, annualDate, dayDiff,
     reminders: collectDerivedReminders,
     renderHomeWeek,
     renderReminders,

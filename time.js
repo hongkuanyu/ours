@@ -281,6 +281,7 @@
     if (!ready) return;
     const rows = all();
     home(rows);
+    draftSummary();
     if ((route || window.OURS_APP_SHELL?.currentRoute()) !== 'memories') return;
     const albums = [...new Set(rows.map(m=>m.album).filter(Boolean))];
     const years = [...new Set(rows.map(m=>m.date.slice(0,4)))];
@@ -349,27 +350,118 @@
       <form id="timeComment"><input aria-label="留言" required maxlength="500" placeholder="写下你记得的细节"><button class="wine-btn" type="submit">留言</button></form></article>`);
   }
 
+  // The manifest is local to the current device/account. Pending images use
+  // reserved IDs and never appear in a shared record, even after ZIP restore.
+  const draftKey='ours-time-drafts-v1';
+  const readDrafts=()=>store.getJSON(draftKey,{}) || {};
+  const temporary=id=>typeof id==='string' && /^draft-photo-[a-f0-9-]{36}$/.test(id);
+  const draftSlot=(id,m)=>id?'edit:'+id:m.cookingLogId?'cook:'+m.cookingLogId
+    :m.eventId?'event:'+m.eventId:m.wishId?'wish:'+m.wishId:m.orderKey?'order:'+m.orderKey
+    :m.draftDay?'day:'+m.draftDay:m.title?'source:'+m.title.slice(0,80):'new';
+  const fieldsToSave=['text','date','type','repair','title','location','album','tags','event','dish','favorite','original'];
+  function discardPhotos(idsToRemove) {
+    const used = new Set(Object.values(readDrafts()).flatMap(row=>list(row?.photos)));
+    for(const id of idsToRemove) if (temporary(id) && !used.has(id)) {
+      store.deletePhoto(id).catch(()=>toast('有一张临时图片未清理，请检查本机空间。'));
+    }
+  }
+  function forgetDraft(d) {
+    const records=readDrafts(), previous=records[d.slot];
+    if(!previous) return true;
+    if(previous.revision!==d.revision) return false;
+    delete records[d.slot];
+    if (!store.setJSON(draftKey,records)) return false;
+    discardPhotos(list(previous.photos));
+    return true;
+  }
+  function draftStatus(message,failed=false) {
+    $('#timeDraft').hidden=false;
+    $('#timeDraftLabel').textContent=message;
+    $('#timeDraft').classList.toggle('has-warning',failed);
+    $('#discardTimeDraft').disabled=!!draft?.busy;
+  }
+  function rememberDraft() {
+    const form=$('#timeForm');
+    if(!draft || !form || !draft.changed || draft.committed) return;
+    const records=readDrafts(), previous=records[draft.slot];
+    if((previous?.revision || '')!==draft.revision) {
+      draft.blocked=true;
+      draft.safe=false;
+      return draftStatus('另一页已更新草稿。请先复制文字，再重新打开。',true);
+    }
+    const fields={};
+    for(const k of fieldsToSave) {
+      const input=form.elements.namedItem(k);
+      fields[k]=input.type==='checkbox'?input.checked:input.value;
+    }
+    const photos=draft.items.map(item=>item.id || item.pendingId).filter(Boolean);
+    const revision=crypto.randomUUID();
+    const record={fields,photos,revision,id:draft.id,updated:stamp(),base:draft.original.updatedAt || '',
+      orderKey:draft.original.orderKey || '',wishId:draft.original.wishId || '',cookingLogId:draft.original.cookingLogId || ''};
+    if (!store.setJSON(draftKey,{...records,[draft.slot]:record})) {
+      draft.safe=false;
+      return draftStatus('草稿未能保存，请先复制文字或释放设备空间。',true);
+    }
+    draft.revision=revision;
+    draft.safe=photos.length===draft.items.length;
+    draftStatus(draft.safe?'草稿已保存在本机':'文字已存，部分图片请重新选择。',!draft.safe);
+    draftSummary();
+    discardPhotos(list(previous?.photos).filter(id=>!photos.includes(id)));
+  }
+  async function stagePhoto(item) {
+    const id='draft-photo-'+crypto.randomUUID();
+    try {
+      await store.putPhoto(id,item.blob);
+      item.pendingId=id;
+      return true;
+    } catch { return false; }
+  }
+  function draftSummary() {
+    const entry=$('#timeDraftEntry');
+    if (!entry) return;
+    const count=Object.keys(readDrafts()).length;
+    entry.hidden=!count;
+    entry.textContent=count?'继续写草稿 · '+count:'';
+  }
+  function showDrafts() {
+    const drafts=Object.entries(readDrafts()).sort((a,b)=>String(b[1].updated).localeCompare(String(a[1].updated)));
+    if (drafts.length===1) return resumeDraft(drafts[0][0]);
+    open(head('本机草稿')+'<div class="draft-list">'+drafts.map(([slot,d])=>`<button type="button" data-resume="${esc(slot)}">
+      <strong>${esc((d.fields.title||d.fields.text||'未命名时光').slice(0,42))}</strong>
+      <small>${esc(d.fields.date)} · ${d.photos.length} 张照片</small></button>`).join('')+'</div>');
+  }
+  function resumeDraft(slot) {
+    const d=readDrafts()[slot];
+    if (!d) return render();
+    edit(d.id || null,{orderKey:d.orderKey,wishId:d.wishId,cookingLogId:d.cookingLogId},slot);
+  }
+
   function previewDraft() {
     const html=draft.items.map((item,i)=>`<div>
-      ${item.url?`<img src="${esc(item.url)}" alt="">`:image(item.id)}
+      ${item.url?`<img src="${esc(item.url)}" alt="">`:image(item.id||item.pendingId)}
       <button data-remove="${i}" aria-label="移除第 ${i+1} 张" type="button">×</button>
       <button data-first="${i}" type="button">${i===0?'封面':'设为封面'}</button></div>`).join('');
     replace($('#timePreview'),html);
     $('#timeAddLabel').textContent=draft.items.length?`＋ 添加照片（已选 ${draft.items.length} 张）`:'＋ 从相册选择照片';
   }
 
-  function edit(id=null, prefill={}) {
-    const m=id?find(id):prefill||{};
+  function edit(id=null, prefill={}, slot=draftSlot(id,prefill||{})) {
+    const saved=readDrafts()[slot];
+    let m=id?find(id):prefill||{};
+    const stale=id && saved && (!m || (m.updatedAt||'')!==saved.base);
+    if (stale) { id=null; m={}; }
     if (!m) return;
     const tags=list(m.tags);
-    draft={id,original:m,items:ids(m).map(id=>({id})),busy:false};
-    if (m.photoBlob) draft.items.push({blob:m.photoBlob,url:URL.createObjectURL(m.photoBlob)});
+    draft={id,slot,original:m,busy:false,revision:saved?.revision||'',safe:!!saved,changed:!!saved,
+      items:saved?saved.photos.map(id=>temporary(id)?{pendingId:id}:{id}):ids(m).map(id=>({id}))};
+    if (!saved && m.photoBlob) draft.items.push({blob:m.photoBlob,url:URL.createObjectURL(m.photoBlob)});
     detailId='';
     const albums=[...new Set(all().map(r=>r.album).filter(Boolean))];
     const events=list(store.getJSON('ours-events-v1',[]));
     const dishes=window.OURS_FEATURES_API.allDishes();
     open(head(id?'编辑时光':m.cookingLogId?'把这顿饭收进时光':'记录今天')+
       `<form id="timeForm">
+        <div id="timeDraft" hidden><span id="timeDraftLabel" role="status"></span><button type="button" id="discardTimeDraft">丢弃草稿</button></div>
         <textarea name="text" aria-label="发生了什么" maxlength="2400" rows="3" placeholder="今天发生了什么？也可以只放照片。">${esc(m.text)}</textarea>
         <div id="timePreview"></div>
         <label class="time-add"><span id="timeAddLabel"></span><input type="file" id="timeFiles" accept="image/*" multiple></label>
@@ -397,8 +489,22 @@
     fields.event.value=m.eventId||'';
     fields.dish.value=m.dishId||'';
     fields.type.onchange=()=>{ $('#repairField').hidden=!['fight','repair'].includes(fields.type.value) && !fields.repair.value; };
+    if (saved) {
+      for (const key of fieldsToSave) {
+        const field=fields.namedItem(key), value=saved.fields[key];
+        if (field.type==='checkbox') field.checked=!!value;
+        else if (typeof value==='string') field.value=value;
+      }
+      if (saved.fields.title || saved.fields.location || saved.fields.album) form.querySelector('details').open=true;
+      draftStatus(stale?'原记录已变化，草稿将另存为一条新时光。':'已恢复本机草稿',!!stale);
+    }
     fields.type.onchange();
     previewDraft();
+    if (!saved && m.photoBlob) {
+      busy(true);
+      draft.changed=true;
+      stagePhoto(draft.items.at(-1)).then(()=>{ rememberDraft(); busy(false); });
+    }
     $('#timeFiles').onchange=pickFiles;
   }
 
@@ -420,12 +526,28 @@
           if (keep && (!/^image\/(jpeg|png|webp|gif|heic|heif)$/.test(file.type) || file.size>12*1024*1024)) throw new Error('不支持该原图格式或超过 12 MB');
           if (!file.type.startsWith('image/') || file.size>40*1024*1024) throw new Error('请选择 40 MB 内的图片');
           const preview=await scaled(file,keep?400:1920,.88);
-          draft.items.push({blob:keep?file:preview,url:URL.createObjectURL(preview)});
+          const item={blob:keep?file:preview,url:URL.createObjectURL(preview)};
+          await stagePhoto(item);
+          draft.items.push(item);
+          draft.changed=true;
+          rememberDraft();
         } catch (err) { skipped.push(file.name+'（'+err.message+'）'); }
       }
       previewDraft();
       msg.textContent=skipped.length?`${skipped.length} 张未添加：${skipped.slice(0,2).join('、')}`:`已选 ${draft.items.length} 张，第一张为封面`;
     } finally { busy(false); }
+  }
+
+  function newMemoryId(source) {
+    // Concurrent saves for the same meal must enter the existing conflict flow.
+    // A deleted entry keeps its own identity so the recycle bin still works.
+    const meal=source.orderKey ? 'order-'+source.orderKey :
+      source.cookingLogId ? 'cook-'+source.cookingLogId : '';
+    if (meal) {
+      const id='memory-'+meal.replace(/[^a-z0-9-]/gi,c=>'_'+c.charCodeAt(0).toString(16)+'_');
+      if (!raw().some(m=>m?.id===id)) return id;
+    }
+    return 'memory-'+crypto.randomUUID();
   }
 
   async function save(form) {
@@ -434,7 +556,13 @@
     const type=get('type'), date=get('date'), text=get('text'), title=get('title'), repair=get('repair');
     const msg=$('#timeMessage');
     if (!text && !title && !draft.items.length && !repair) { msg.textContent='先选照片或写点内容吧。'; return; }
+    const changedElsewhere=()=>draft.blocked || (readDrafts()[draft.slot]?.revision||'')!==draft.revision;
+    if (changedElsewhere()) { msg.textContent='另一页已更新，请先复制文字再重新打开。';return; }
     const previous=draft.original;
+    const linked=()=>!draft.id && (previous.orderKey || previous.cookingLogId) && all().find(m=>
+      (previous.orderKey && m.orderKey===previous.orderKey) ||
+      (previous.cookingLogId && m.cookingLogId===previous.cookingLogId));
+    if (linked()) { msg.textContent='这顿饭已收进时光，当前草稿仍在本机。';return; }
     const latest=draft.id && find(draft.id);
     if (draft.id && (!latest || latest.updatedAt!==previous.updatedAt)) {msg.textContent='这条记录有更新，请重新打开再编辑。';return;}
     let committed=false;
@@ -446,13 +574,18 @@
         if(item.id) photos.push(item.id);
         else {
           const id='photo-'+crypto.randomUUID();
-          await store.putPhoto(id,item.blob);
+          const blob=item.blob || await store.getPhoto(item.pendingId);
+          if (!blob) throw Error('有一张草稿图片无法读取，请移除后重新选择。');
+          // A Blob read from IndexedDB can still point to its original record
+          // in WebKit. Detach its bytes before the temporary ID is removed.
+          const permanent=item.blob || new Blob([await blob.arrayBuffer()],{type:blob.type});
+          await store.putPhoto(id,permanent);
           uploaded.push(id);
           photos.push(id);
         }
       }
       const record={
-        ...previous, id:draft.id||'memory-'+crypto.randomUUID(), by:previous.by||role(), text,type,date,repair,
+        ...previous, id:draft.id||newMemoryId(previous), by:previous.by||role(), text,type,date,repair,
         title:title||text.split('\n')[0].slice(0,36)||dateText(date)+'的'+types[type],
         photoId:photos[0]||'', photoIds:photos.slice(1), location:get('location'), album:get('album'),
         tags:get('tags').split(/[,，]/).map(t=>t.trim()).filter(Boolean),
@@ -460,9 +593,12 @@
         createdAt:previous.createdAt||stamp(), seed:false,
       };
       delete record.photoBlob;
+      delete record.draftDay;
+      if (changedElsewhere()) throw Error('另一页已更新，请先复制文字再重新打开。');
       delete record.src;
       delete record.details;
       if (draft.id && find(draft.id)?.updatedAt!==previous.updatedAt) throw new Error('这条记录有更新，请重新打开再编辑。');
+      if (linked()) throw Error('这顿饭已收进时光，当前草稿仍在本机。');
       const old=raw();
       write(record);
       committed=true;
@@ -478,10 +614,19 @@
           }
         }
       }
+      draft.committed=true;
+      draft.changed=false;
+      const removed=forgetDraft(draft);
       filter=year=''; recycle=false; day=date; view='feed';
       dialog.close();
       render();
-      toast('已存到这台设备');
+      if (!removed) toast('记录已保存，另一个版本的草稿已保留。');
+      else if (window.OURS_FEEDBACK) {
+        const button=$('[data-app-view]:not([hidden]) :is([data-head-action=remember],[data-table-action=remember],#addMemory,[data-new])');
+        if (button?.getClientRects().length) window.OURS_FEEDBACK.saved(button,'已保存');
+        else toast('已存到时光');
+      }
+      else toast('已存到这台设备');
     } catch(error) {
       if (committed) {
         toast('记录已保存，请刷新后查看。');
@@ -508,6 +653,13 @@
     if (!blob) { $('.photo-stage span').textContent='照片尚未下载，请返回时光重试同步。'; return; }
     fullUrl=URL.createObjectURL(blob);
     const img=new Image();
+    img.loading='eager';
+    img.onerror=()=>{
+      if (token!==zoomSeq || !viewer.open) return;
+      const hint=document.createElement('span');
+      hint.textContent='暂时无法读取这张原图，请检查同步或换一张照片。';
+      $('.photo-stage').replaceChildren(hint);
+    };
     img.src=fullUrl;
     img.alt=m.title;
     $('.photo-stage').replaceChildren(img);
@@ -517,43 +669,109 @@
     };
   }
   function bindZoom() {
-    let startX=0,startY=0,pinch=0,scale=1,x=0,y=0,ox=0,oy=0,base=1;
+    let img,scale=1,x=0,y=0,start,pinch,tap,axis='',drag=0;
+    const bound=(v,limit)=>Math.max(-limit,Math.min(v,limit));
     const distance=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
-    const apply=()=>{
-      const img=viewer.querySelector('img');
-      x=Math.max(-innerWidth*(scale-1)/2,Math.min(x,innerWidth*(scale-1)/2));
-      y=Math.max(-innerHeight*(scale-1)/2,Math.min(y,innerHeight*(scale-1)/2));
-      if(img) img.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
-    };
+    const center=(t,r)=>({
+      x:(t[0].clientX+(t[1]||t[0]).clientX)/2-r.left-r.width/2,
+      y:(t[0].clientY+(t[1]||t[0]).clientY)/2-r.top-r.height/2
+    });
+    function apply(ease=false) {
+      if (!img?.isConnected || !img.naturalWidth) return;
+      const w=img.clientWidth,h=img.clientHeight;
+      // With object-fit: contain, letterbox space is not part of the photo.
+      const ratio=Math.min(w/img.naturalWidth,h/img.naturalHeight)*scale;
+      x=bound(x,Math.max(0,(img.naturalWidth*ratio-w)/2));
+      y=bound(y,Math.max(0,(img.naturalHeight*ratio-h)/2));
+      img.classList.toggle('is-settling',ease);
+      img.style.transform=`translate3d(${x}px,${y+drag}px,0) scale(${scale-Math.min(.15,drag/h*.36)})`;
+      img.style.opacity=String(1-Math.min(.55,drag/h));
+    }
+    function reset(){
+      scale=1;x=y=drag=0;start=pinch=tap=null;axis='';
+    }
+    function origin(t) {
+      start={...center(t,img.parentElement.getBoundingClientRect()),ox:x,oy:y,base:scale,at:performance.now()};
+      pinch=t.length===2?Math.max(distance(t),1):0;
+      axis=pinch || scale>1?'pan':'';
+      drag=0;
+    }
     viewer.addEventListener('touchstart',e=>{
       if (!e.target.closest('.photo-stage')) return;
-      if (!viewer.querySelector('img')?.style.transform) { x=y=0; scale=1; }
-      const touches=e.touches;
-      pinch=touches.length>1?distance(touches):0;
-      base=scale; ox=x; oy=y; startX=touches[0].clientX; startY=touches[0].clientY;
-    });
+      const next=viewer.querySelector('.photo-stage img');
+      if(!next?.naturalWidth) return;
+      if(img!==next) { reset(); img=next; }
+      if(e.touches.length>2) { start=null; tap=null; return; }
+      origin(e.touches);
+      if(pinch) tap=null;
+    },{passive:true});
     viewer.addEventListener('touchmove',e=>{
-      if (!e.target.closest('.photo-stage')) return;
-      if(pinch && e.touches.length===2) scale=Math.max(1,Math.min(5,base*distance(e.touches)/pinch));
-      else if(scale>1) {x=ox+e.touches[0].clientX-startX;y=oy+e.touches[0].clientY-startY;}
+      if (!start || !img?.isConnected || !e.target.closest('.photo-stage')) return;
+      if (e.cancelable) e.preventDefault();
+      const p=center(e.touches,img.parentElement.getBoundingClientRect());
+      const dx=p.x-start.x,dy=p.y-start.y;
+      if (pinch && e.touches.length===2) {
+        scale=Math.max(1,Math.min(5,start.base*distance(e.touches)/pinch));
+        x=p.x-(start.x-start.ox)*scale/start.base;
+        y=p.y-(start.y-start.oy)*scale/start.base;
+      } else if (scale>1) {
+        x=start.ox+dx;y=start.oy+dy;
+      } else {
+        if(!axis && Math.hypot(dx,dy)>10) axis=Math.abs(dx)>Math.abs(dy)?'horizontal':'vertical';
+        if(axis==='vertical') drag=Math.max(0,dy);
+      }
       apply();
-    });
+    },{passive:false});
     viewer.addEventListener('touchend',e=>{
-      if (!e.target.closest('.photo-stage')||pinch||scale>1) return;
-      const dx=e.changedTouches[0].clientX-startX;
-      if (Math.abs(dx)>55 && Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-startY)) zoom(current+(dx<0?1:-1));
+      if (!start || !img?.isConnected || !e.target.closest('.photo-stage')) return;
+      if(e.touches.length) {origin(e.touches);axis='pan';return;}
+      const p=center(e.changedTouches,img.parentElement.getBoundingClientRect());
+      const dx=p.x-start.x,dy=p.y-start.y,now=performance.now();
+      const elapsed=now-start.at;
+      start=null;
+      if(axis==='pan' || pinch || scale>1) {
+        if (!pinch && Math.hypot(dx,dy)<12 && elapsed<300) {
+          if (tap && now-tap.at<310 && Math.hypot(p.x-tap.x,p.y-tap.y)<36) {reset();apply(true);}
+          else tap={...p,at:now};
+        }
+        return;
+      }
+      drag=0;
+      if (axis==='vertical' && (dy>95 || (dy>48 && elapsed<230))) {
+        viewer.close(); return;
+      }
+      if (axis==='horizontal' && Math.abs(dx)>50 && gallery.length>1) {
+        zoom(current+(dx<0?1:-1));return;
+      }
+      if (!axis && elapsed<300) {
+        if(tap && now-tap.at<310 && Math.hypot(p.x-tap.x,p.y-tap.y)<36) {
+          scale=2.5; x=p.x*(1-scale);y=p.y*(1-scale);tap=null;
+        } else tap={...p,at:now};
+      }
+      apply(true);
     });
+    viewer.addEventListener('touchcancel',()=>{start=tap=null;drag=0;apply(true);});
+    window.addEventListener('resize',()=>{if (viewer.open) apply();});
     viewer.addEventListener('keydown',e=>{
       if (['ArrowLeft','ArrowRight'].includes(e.key)) zoom(current+(e.key==='ArrowRight'?1:-1));
     });
-    viewer.onclose=()=>{zoomSeq++; if(fullUrl) URL.revokeObjectURL(fullUrl); fullUrl=''; viewer.replaceChildren();};
+    viewer.onclose=()=>{reset();img=null;zoomSeq++; if(fullUrl) URL.revokeObjectURL(fullUrl); fullUrl=''; viewer.replaceChildren();};
   }
 
   function click(e) {
     const button=e.target.closest('button');
     if (!button) return;
     const d=button.dataset;
-    if ('new' in d || button.id==='addMemory') return edit(null,{date:d.new||today()});
+    if (button.id==='timeDraftEntry') return showDrafts();
+    if ('resume' in d) return resumeDraft(d.resume);
+    if (button.id==='discardTimeDraft' && draft && !draft.busy) {
+      if (!confirm('丢弃这份本机草稿和其中未发布的图片？')) return;
+      if (!forgetDraft(draft)) return draftStatus('草稿已在另一页修改，请重新打开。',true);
+      draft.changed=false;
+      dialog.close();
+      return;
+    }
+    if ('new' in d || button.id==='addMemory') return edit(null,{date:d.new||today(),draftDay:d.new||''});
     if ('timeAll' in d) { view='feed'; recycle=false; filter=year=''; return window.OURS_APP_SHELL.navigate('memories'); }
     if ('kitchen' in d) return window.OURS_APP_SHELL.navigate('life');
     if ('coverSettings' in d || 'portraitCover' in d) return chooseCover();
@@ -617,9 +835,10 @@
     if ('remove' in d) { draft.changed=true;
       const [item]=draft.items.splice(Number(d.remove),1);
       if(item.url) URL.revokeObjectURL(item.url);
+      rememberDraft();
       return previewDraft();
     }
-    if ('first' in d) { draft.changed=true; draft.items.unshift(...draft.items.splice(Number(d.first),1));return previewDraft(); }
+    if ('first' in d) { draft.changed=true; draft.items.unshift(...draft.items.splice(Number(d.first),1));rememberDraft();return previewDraft(); }
     if ('restore' in d) {
       const m=raw().find(m=>m.id===d.restore && m.deletedAt);
       if(m) {write({...m,deleted:false,deletedAt:null}); toast('已恢复到时光');}
@@ -647,7 +866,7 @@
   }
   const portrait = document.createElement('div');
   function allowClose(){
-    return !draft || (!draft.busy && (!draft.changed || confirm('放弃这次未保存的文字和照片？')));
+    return !draft || (!draft.busy && (!draft.changed || draft.safe || confirm('有内容未能保存在本机，仍要退出编辑吗？')));
   }
   function init() {
     if(ready) return;
@@ -659,17 +878,22 @@
     });
     $('#timeFilter').onchange=e=>{filter=e.target.value;recycle=false;render();};
     $('#timeYear').onchange=e=>{year=e.target.value;recycle=false;render();};
-    const dirty=()=>{ if(draft) draft.changed=true; };
+    const dirty=e=>{
+      if (draft && !draft.busy && e.target.type!=='file') {
+        draft.changed=true;
+        rememberDraft();
+      }
+    };
     dialog.addEventListener('input',dirty);
     dialog.addEventListener('change',dirty);
     dialog.oncancel=e=>{if(!allowClose())e.preventDefault();};
     window.addEventListener('beforeunload',e=>{
-      if(dialog.open && draft?.changed){e.preventDefault();e.returnValue='';}
+      if(dialog.open && draft && (draft.busy || (draft.changed && !draft.safe))){e.preventDefault();e.returnValue='';}
     });
     dialog.onclose=()=>{
       if(dialog.open) return;
       draft?.items.forEach(item=>{if(item.url)URL.revokeObjectURL(item.url);});
-      draft=null; detailId=''; replace(dialog,'');
+      draft=null; detailId=''; replace(dialog,'');draftSummary();
     };
     dialog.onsubmit=e=>{
       e.preventDefault();

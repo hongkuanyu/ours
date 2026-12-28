@@ -4,22 +4,19 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { transform } from 'esbuild';
+import { jsFiles } from './browser-sources.mjs';
 
 const root = process.cwd();
 const preview = process.argv.includes('--preview');
-const outDir = path.resolve(root, preview ? 'output/pwa' : '_site');
+const isolated = preview && process.argv.includes('--duo');
+const outDir = path.resolve(root, isolated ? 'output/phase2/app' : preview ? 'output/pwa' : '_site');
 if (!outDir.startsWith(root + path.sep)) throw new Error('Refusing to write outside workspace');
 
 const cssFiles = [
   'styles.css', 'third-pass.css', 'life-tools.css', 'app-shell.css', 'liquid-dock.css',
   'together-plus.css', 'relationship-log.css', 'cloud-sync.css', 'notification-center.css', 'time.css', 'ours.css', 'home.css',
 ];
-const jsFiles = [
-  'config.js', 'cloud-config.js', 'menu-extra.js', 'store.js', 'profile.js', 'app.js',
-  'relationship-log.js', 'time.js', 'features.js', 'second-pass.js', 'third-pass.js', 'life-tools.js', 'liquid-dock.js',
-  'app-shell.js', 'together-plus.js', 'node_modules/qrcode-generator/dist/qrcode.js',
-  'pairing.js', 'cloud-sync.js', 'notification-center.js', 'home.js',
-];
+
 
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });

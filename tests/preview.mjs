@@ -107,7 +107,9 @@ try{
   await page.selectOption('#eventStatus','confirmed');
   await page.click('#eventForm [type=submit]');
   await page.waitForSelector('#eventEditorLayer',{state:'hidden'});
-  assert.match(await page.innerText('.day-agenda'),/已确认/);
+  const savedDate=page.locator('#schedule [data-event-open]:visible').filter({hasText:'傍晚看落日'});
+  assert.equal(await savedDate.count(),1,'confirmed date should appear once');
+  assert.match(await savedDate.innerText(),/已确认/);
   await go('us');
   await page.click('.home-links a[href="#/us/giftShelf"]');
   assert.equal(await page.locator('[data-gift-id]').count(),1);

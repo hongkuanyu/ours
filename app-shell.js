@@ -159,7 +159,7 @@
           <button class="app-round-action app-quick-trigger" id="appQuickAdd" type="button" aria-label="快捷添加" aria-haspopup="dialog">${ICONS.plus}</button>
           <button class="app-round-action" id="appSearchButton" type="button" aria-label="全局搜索">${ICONS.search}</button>
           <button class="app-round-action app-notification-trigger" id="appNotificationsButton" type="button" aria-label="通知" aria-haspopup="dialog">${ICONS.bell}<span class="app-notification-badge" id="appNotificationUnreadBadge" hidden></span></button>
-          <button class="app-round-action" id="appSettingsButton" type="button" aria-label="设置与档案">${ICONS.settings}</button>
+          <button class="app-round-action" id="appSettingsButton" type="button" aria-label="显示与触感">${ICONS.settings}</button>
         </div>
       </header>
       <div class="app-content-scroll"></div>
@@ -541,7 +541,7 @@
   $('#appQuickBackdrop', shell).addEventListener('click', () => closeQuickAdd());
   $('#appQuickClose', shell).addEventListener('click', () => closeQuickAdd());
   $('#appSearchButton', shell).addEventListener('click', () => triggerExisting('#openSearch', 0));
-  $('#appSettingsButton', shell).addEventListener('click', () => triggerExisting('#openProfile', 0));
+  $('#appSettingsButton', shell).addEventListener('click', () => document.dispatchEvent(new CustomEvent('ours:open-display')));
 
   document.addEventListener('keydown', (event) => {
     if (!quickOpen) return;
@@ -674,6 +674,50 @@
     e.stopImmediatePropagation();
     dismissLayer(top);
   }, true);
+  // Only the exposed title area can dismiss a sheet. The form and its scroll
+  // container keep native vertical scrolling, selection and pull gestures.
+  const sheetSelector=':is(.app-quick-sheet,.story-sheet,.event-editor,.profile-dialog,.weekly-slot-dialog,.order-drawer,.shopping-drawer,.notification-panel,.reminders-dialog,.cooking-result-dialog,.search-dialog,.dish-editor,.install-sheet)';
+  let dragSheet;
+  function releaseSheet(e) {
+    const drag=dragSheet;
+    if (!drag || (e.pointerId!=null && drag.id!==e.pointerId)) return;
+    dragSheet=null;
+    const {layer,panel,y,at}=drag;
+    const commit=e.type==='pointerup' && layerStack.at(-1)===layer &&
+      (y>Math.min(panel.offsetHeight*.24,104) || (y>46 && performance.now()-at<240));
+    panel.style.removeProperty('translate');
+    // Finish dispatching the original touch to its captured header before
+    // removing the dialog. This also prevents a click on the view underneath.
+    drag.handle.removeEventListener('touchmove',cancelSheetScroll);
+    if (commit) requestAnimationFrame(()=>{
+      if (layerStack.at(-1)===layer) dismissLayer(layer);
+    });
+    if (!commit && y && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      panel.animate([{translate:`0 ${y}px`},{translate:'0 0'}],{duration:180,easing:'ease-out'});
+    }
+  }
+  document.addEventListener('pointerdown', e=>{
+    if (!e.isPrimary || e.button!==0 || dragSheet || !matchMedia('(max-width: 760px)').matches) return;
+    if (e.target.closest('button,a,input,textarea,select,summary,[contenteditable]')) return;
+    const handle=e.target.closest(sheetSelector+' > header, .app-quick-sheet > .app-sheet-grab');
+    const layer=layerStack.at(-1);
+    if (!handle || !layer?.contains(handle)) return;
+    if (!e.isTrusted) return;
+    handle.setPointerCapture(e.pointerId);
+    handle.addEventListener('touchmove',cancelSheetScroll,{passive:false});
+    dragSheet={layer,handle,panel:handle.parentElement,id:e.pointerId,startY:e.clientY,startX:e.clientX,y:0,at:performance.now()};
+  });
+  document.addEventListener('pointermove', e=>{
+    const d=dragSheet;
+    if (d?.id!==e.pointerId) return;
+    const dy=e.clientY-d.startY;
+    if (!d.y && (dy<8 || dy<Math.abs(e.clientX-d.startX))) return;
+    d.y=Math.max(0,dy);
+    d.panel.style.translate=`0 ${d.y}px`;
+  });
+  function cancelSheetScroll(e) { if (dragSheet?.y && e.cancelable) e.preventDefault(); }
+  for(const event of ['pointerup','pointercancel','lostpointercapture']) document.addEventListener(event,releaseSheet);
+  window.addEventListener('blur',releaseSheet);
   function onHistoryChange(event) {
     if(event.type==='popstate'){
       if(retiring){retiring=false;syncLayers();return}

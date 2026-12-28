@@ -12,7 +12,15 @@
   section.id='cloudSync';
   section.innerHTML='<h2>本地预览</h2><p id="cloudStatusBadge">仅本机</p><p>当前记录保存在这台设备的浏览器中，不会连接线上账号。更换设备前请导出备份。</p>';
   $('.app-view--us').prepend(section);
-  const render=()=>window.OURS_PAIR.updateViews(role,true,false,false);
+  const scope=document.createElement('div');
+  scope.className='cloud-pair-card';
+  section.append(scope);
+  const render=()=>{
+    window.OURS_PAIR.updateViews(role,true,false,false);
+    const mode=window.OURS_PAIR.intent();
+    scope.innerHTML='<strong>'+(mode==='join'?'加入对方的空间':mode==='create'?'创建我们的空间':'双人空间')+'</strong>'+
+      '<small>本地预览不生成邀请，也不需要登录。正式版会在确认同步前显示这些内容。</small>'+window.OURS_PAIR.sharingPreview();
+  };
   render();
   document.addEventListener('ours:data-changed',render);
   document.addEventListener('ours:route-changed',render);

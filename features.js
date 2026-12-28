@@ -53,24 +53,6 @@
     }, reducedMotion ? 0 : 320));
   }
 
-  function sparkle(x, y) {
-    if (reducedMotion) return;
-    const layer = document.createElement('div');
-    layer.className = 'confetti-layer';
-    for (let index = 0; index < 18; index += 1) {
-      const piece = document.createElement('i');
-      piece.style.setProperty('--x', `${x}px`);
-      piece.style.setProperty('--y', `${y}px`);
-      piece.style.setProperty('--dx', `${(Math.random() - .5) * 220}px`);
-      piece.style.setProperty('--dy', `${-30 - Math.random() * 160}px`);
-      piece.style.setProperty('--r', `${Math.random() * 480}deg`);
-      piece.style.background = index % 3 === 0 ? '#722f42' : index % 3 === 1 ? '#b99b6b' : '#e7b9bb';
-      layer.appendChild(piece);
-    }
-    document.body.appendChild(layer);
-    window.setTimeout(() => layer.remove(), 1700);
-  }
-
   const dailyQuotes = [
     '今天也想和你一起吃很多很多顿饭。',
     '再普通的一天，有你就不普通。',
@@ -170,6 +152,7 @@
 
   const DIARY_DRAFT_KEY = 'ours-diary-drafts-v1';
   let editingDailyNoteId = null;
+  let originalNoteVersion = '';
   let dailyDraftTimer = 0;
 
   function writeDiaryDraft() {
@@ -182,7 +165,7 @@
       if (status) status.textContent = '';
       return;
     }
-    if (!store.setJSON(DIARY_DRAFT_KEY, [{ date, text, replyTo, editingDailyNoteId, updatedAt: new Date().toISOString() }])) { if(status) status.textContent='草稿没能保存，请先复制文字'; return; }
+    if (!store.setJSON(DIARY_DRAFT_KEY, [{ date, text, replyTo, editingDailyNoteId, originalNoteVersion, updatedAt: new Date().toISOString() }])) { if(status) status.textContent='草稿没能保存，请先复制文字'; return; }
     if (status) status.textContent = `草稿仅存本机 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
   }
 
@@ -190,7 +173,9 @@
     const drafts = store.getJSON(DIARY_DRAFT_KEY, []);
     const draft = Array.isArray(drafts) ? drafts[0] : null;
     if (!draft?.text) return;
-    if (draft.editingDailyNoteId && dailyNotes.some(n=>n.id===draft.editingDailyNoteId)){
+    const original = dailyNotes.find(n=>n.id===draft.editingDailyNoteId);
+    if (draft.editingDailyNoteId && editableNote(original)){
+      originalNoteVersion=draft.originalNoteVersion || original.updatedAt || original.createdAt || '';
       editingDailyNoteId=draft.editingDailyNoteId;
       $('#cancelNoteEdit').hidden=false;
     }
@@ -201,20 +186,73 @@
     if (status) status.textContent = '已恢复上次未保存的草稿。';
   }
 
+  const editableNote = n => {
+    const auth = window.OURS_CLOUD?.getAuth?.();
+    if (!n) return false;
+    if (n.by === 'local') return !auth?.couple?.id || n.pendingAuthor === true;
+    return Boolean(auth?.authenticated && n.by && n.by === auth.couple?.role);
+  };
+  const noteDelivery = n => window.OURS_CLOUD?.noteState?.(n) || '仅本机';
+  const foldedIds = () => new Set(store.getJSON('ours-folded-notes', []));
+  let lastSavedNoteId = '';
+  function updateNoteState() {
+    const byId = new Map(dailyNotes.map(n => [n.id,n]));
+    for (const status of $$('#dailyNotesList [data-delivery]')) {
+      const n = byId.get(status.dataset.delivery);
+      if (!n) continue;
+      const state = noteDelivery(n);
+      const action = state.includes('重试') || state === '待手动同步' ? 'sync'
+        : state.includes('暂停') || state.includes('确认') ? 'review' : '';
+      status.textContent = state;
+      status.dataset.noteAction = action;
+      status.disabled = !action;
+    }
+    const last = byId.get(lastSavedNoteId);
+    if (last && !$('#dailyNoteInput').value && !editingDailyNoteId) {
+      const label = noteDelivery(last);
+      $('#dailyDraftStatus').textContent = label === '仅本机' ? '已保存在这台设备' : label;
+    }
+  }
   function renderDailyNotes() {
     const list = $('#dailyNotesList');
     if (!list) return;
     const sorted = [...dailyNotes].sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    const folded=foldedIds();
+    const byId = new Map(dailyNotes.map(n=>[n.id,n]));
     $('#dailyNotesCount').textContent = String(sorted.length);
-    list.innerHTML = sorted.length ? sorted.map((note) => `
-      <article class="daily-note-item" data-mine="${note.by===window.OURS_NAMES.role()}" data-note-id="${escapeHTML(note.id)}">
-        <time datetime="${escapeHTML(note.date)}">${escapeHTML(note.date)}　${['owner','member'].includes(note.by)?escapeHTML(window.OURS_NAMES.name(note.by)):''}</time>
-        ${note.replyTo?`<blockquote>${escapeHTML(dailyNotes.find(n=>n.id===note.replyTo)?.text?.slice(0,55)||'原留言已移除')}</blockquote>`:''}
-        <p>${escapeHTML(note.text)}</p>
-        <div class="daily-note-actions"><button type="button" data-reply>回复</button><button type="button" data-note-edit="${escapeHTML(note.id)}">编辑</button><button type="button" data-note-delete="${escapeHTML(note.id)}" aria-label="删除这条记录">×</button></div>
-      </article>
-    `).join('') : '<div class="shopping-empty">还没有写下今天的心里话。</div>';
+    const copies = store.getJSON('ours-private-note-copies', []);
+    const recovery = copies?.length ? `<details class="note-recovery"><summary>保留的文字 · 仅本机（${copies.length}）</summary>
+      <small>这里保存了过期修改或备份里已撤回的内容，不会发送给对方。</small>
+      ${copies.map(n=>`<p>${escapeHTML(n.text)}</p>`).join('')}</details>` : '';
+    list.innerHTML = recovery + (sorted.length ? sorted.map(note => {
+      const mine=editableNote(note);
+      const foldedHere=!mine && folded.has(note.id);
+      const identified=['owner','member'].includes(note.by);
+      const name = identified ? window.OURS_NAMES.name(note.by) : mine ? '我' : '旧留言';
+      const source = note.replyTo && byId.get(note.replyTo);
+      return `<article class="daily-note-item" data-mine="${mine}" data-note-id="${escapeHTML(note.id)}">
+        <div class="note-meta"><time datetime="${escapeHTML(note.date)}">${escapeHTML(name)} · ${escapeHTML(note.date)}</time>
+        ${mine ? `<button type="button" class="note-state" data-delivery="${escapeHTML(note.id)}" disabled></button>` : ''}</div>
+        ${foldedHere ? '' : `${note.replyTo?`<blockquote>${escapeHTML(folded.has(note.replyTo) ? '原留言已折叠' : source?.text?.slice(0,55)||'原留言已移除')}</blockquote>`:''}
+          <p>${escapeHTML(note.text)}</p>`}
+        <div class="daily-note-actions">
+          ${foldedHere ? '' : '<button type="button" data-reply>回复</button>'}
+          ${mine ? `<button type="button" data-note-edit="${escapeHTML(note.id)}">编辑</button>
+            <button type="button" data-note-delete="${escapeHTML(note.id)}">撤回</button>`
+            : `${!foldedHere&&!identified?'<button type="button" data-note-copy>另存为草稿</button>':''}
+              <button type="button" data-note-fold>${foldedHere?'在本机展开':'折叠'}</button>`}
+        </div></article>`;
+    }).join('') : '<div class="shopping-empty">还没有写下今天的心里话。</div>');
+    updateNoteState();
   }
+  document.addEventListener('ours:notes-reconciled',()=>{
+    dailyNotes=store.getJSON('ours-daily-notes-v1', []);
+    renderDailyNotes();
+  });
+  document.addEventListener('ours:sync-state',updateNoteState);
+  window.addEventListener('ours:cloud-session-changed',renderDailyNotes);
+  window.addEventListener('online',updateNoteState);
+  window.addEventListener('offline',updateNoteState);
 
   document.addEventListener('ours:focus-note', (event) => {
     const noteId = event.detail?.id;
@@ -241,6 +279,8 @@
     window.clearTimeout(dailyDraftTimer);
     dailyDraftTimer=0;
     editingDailyNoteId=null;
+    originalNoteVersion='';
+    lastSavedNoteId='';
     $('#cancelNoteEdit').hidden=true;
     $('#dailyNoteInput').value='';
     $('#dailyNoteEntryDate').value=todayISO();
@@ -263,6 +303,7 @@
     $('#dailyNoteEntryDate').addEventListener('change',writeDiaryDraft);
     window.addEventListener('pagehide',()=>{if(dailyDraftTimer)writeDiaryDraft();});
     $('#dailyNoteInput').addEventListener('input', () => {
+      lastSavedNoteId='';
       const status = $('#dailyDraftStatus');
       if (status) status.textContent = '正在保存草稿…';
       window.clearTimeout(dailyDraftTimer);
@@ -274,12 +315,25 @@
       if (!text) return;
       const previousNotes=dailyNotes.map(n=>({...n}));
       const existing = dailyNotes.find((note) => note.id === editingDailyNoteId);
+      if (editingDailyNoteId && (!editableNote(existing) || originalNoteVersion !== (existing.updatedAt || existing.createdAt || ''))) {
+        editingDailyNoteId=null;
+        originalNoteVersion='';
+        $('#cancelNoteEdit').hidden=true;
+        showReply();
+        writeDiaryDraft();
+        $('#dailyDraftStatus').textContent='原留言有变化。文字已留作草稿，可另存一条。';
+        return;
+      }
       if (existing) {
         existing.text = text;
         existing.date = $('#dailyNoteEntryDate').value || todayISO();
         existing.updatedAt = new Date().toISOString();
       } else {
-        dailyNotes.push({ id: uid('note'), replyTo:$('#replyContext').dataset.id || '', by:window.OURS_CLOUD?.getAuth()?.couple?.role || 'local', date: $('#dailyNoteEntryDate').value || todayISO(), text, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+        const auth=window.OURS_CLOUD?.getAuth?.();
+        const by=auth?.authenticated && auth.couple?.role || 'local';
+        const now=new Date().toISOString();
+        dailyNotes.push({ id:uid('note'), replyTo:$('#replyContext').dataset.id || '', by,
+          ...(by==='local'?{pendingAuthor:true}:{}), date:$('#dailyNoteEntryDate').value || todayISO(), text, createdAt:now, updatedAt:now });
       }
       if (!store.setJSON('ours-daily-notes-v1', dailyNotes)) {
         dailyNotes=previousNotes;
@@ -287,24 +341,39 @@
         return;
       }
       clearNoteEditor();
-      const status = $('#dailyDraftStatus');
-      if (status) status.textContent = existing ? '心里话已更新。' : '心里话已保存。';
+      lastSavedNoteId=(existing || dailyNotes.at(-1)).id;
       renderDailyNotes();
       document.dispatchEvent(new CustomEvent('ours:data-changed'));
-      if (!existing) sparkle(window.innerWidth - 80, window.innerHeight - 100);
+      window.OURS_FEEDBACK?.saved($('#dailyNoteForm button[type=submit]'));
     });
     $('#dailyNotesList').addEventListener('click', (event) => {
       const item = event.target.closest('[data-note-id]');
       if (!item) return;
       const note = dailyNotes.find((entry) => entry.id === item.dataset.noteId);
       if (!note) return;
-      if (event.target.closest('[data-reply],[data-note-edit]')) {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.noteAction === 'review') return window.OURS_APP_SHELL.navigate('us','cloudSync');
+      if (button.dataset.noteAction === 'sync') return window.OURS_CLOUD?.syncNow({manual:true});
+      if (button.hasAttribute('data-note-fold')) {
+        const folded = foldedIds();
+        if (!folded.delete(note.id)) folded.add(note.id);
+        if (!store.setJSON('ours-folded-notes',[...folded])) return toast('本机暂时无法保存折叠状态。');
+        renderDailyNotes();
+        return;
+      }
+      if (button.matches('[data-note-edit],[data-note-delete]') && !editableNote(note)) return toast('只有原作者可以改写或撤回。');
+      if (button.matches('[data-reply],[data-note-edit],[data-note-copy]')) {
         if($('#dailyNoteInput').value.trim() && !confirm('替换正在写的草稿？')) return;
         clearNoteEditor();
         if(event.target.closest('[data-reply]')){
           showReply(note.id);
+        } else if (button.hasAttribute('data-note-copy')) {
+          $('#dailyNoteInput').value=note.text;
+          writeDiaryDraft();
         } else {
           editingDailyNoteId = note.id;
+          originalNoteVersion=note.updatedAt || note.createdAt || '';
           $('#cancelNoteEdit').hidden=false;
           $('#dailyNoteInput').value=note.text;
           $('#dailyNoteEntryDate').value=note.date;
@@ -315,7 +384,7 @@
         return;
       }
       if (event.target.closest('[data-note-delete]')) {
-        if (!window.confirm('删除这条心里话？')) return;
+        if (!window.confirm('撤回这条心里话？已经同步的原文也会在下次同步时移除。')) return;
         const remaining=dailyNotes.filter(entry=>entry.id!==note.id);
         if(!store.setJSON('ours-daily-notes-v1',remaining)) return toast('删除失败，请检查本机存储空间。');
         dailyNotes=remaining;
@@ -433,8 +502,7 @@
           updated.classList.add('is-just-completed');
           window.setTimeout(() => updated.classList.remove('is-just-completed'), 700);
         });
-        sparkle(event.clientX, event.clientY);
-        toast('又完成了一件想一起做的事。');
+        window.OURS_FEEDBACK?.pulse('done');
       }
     });
     form.addEventListener('submit', (event) => {
@@ -635,8 +703,7 @@
       renderDishCookingPanel(id);
       decorateDishCards();
       renderCookingDashboard();
-      sparkle(window.innerWidth / 2, window.innerHeight / 2);
-      toast('这道菜完成了，今天又进步一点。');
+      window.OURS_FEEDBACK?.pulse('done');
     });
   }
   const SHOPPING_KEY = 'ours-shopping-v1';
@@ -1064,7 +1131,6 @@
     openDialog,
     closeDialog,
     toast,
-    sparkle,
     todayISO,
   };
 

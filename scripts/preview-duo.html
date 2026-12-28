@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f8f8f5">
+  <title>Ours · 本地预览</title>
+  <link rel="stylesheet" href="/preview.css">
+  <script src="/preview.js" defer></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><strong>Ours</strong><span>本地预览</span></div>
+    <nav aria-label="体验模式" class="modes">
+      <button id="solo" aria-pressed="true">单人体验</button>
+      <button id="pair" aria-pressed="false">双人同步</button>
+    </nav>
+    <section class="intro">
+      <h1 id="heading">一起过的日子</h1>
+      <p id="hint" aria-live="polite"></p>
+    </section>
+    <nav id="scenes" aria-label="打开页面"></nav>
+    <div class="settings">
+      <label for="device">手机视口</label>
+      <select id="device" aria-label="手机视口">
+        <option value="auto">适应窗口</option>
+        <option value="320x568">320 × 568</option>
+        <option value="390x664">390 × 664</option>
+        <option value="390x844">390 × 844</option>
+        <option value="412x839">412 × 839</option>
+        <option value="430x932">430 × 932</option>
+      </select>
+    </div>
+    <footer><span aria-hidden="true">●</span> 仅限这台电脑</footer>
+    <p id="privacy">记录保存在本机浏览器，不会同步到正式站。</p>
+  </aside>
+  <main>
+    <div class="devices" id="devices"></div>
+  </main>
+</body>
+</html>

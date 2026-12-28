@@ -172,11 +172,13 @@ try{
   await visit('memories');
   await page.click('#addMemory');
   await page.fill('#timeForm [name=text]','test');
-  page.once('dialog',d=>d.dismiss());
   await page.goBack();
+  await page.waitForSelector('#storyDialog',{state:'hidden'});
+  await page.click('#timeDraftEntry');
   assert.equal(await page.inputValue('#timeForm [name=text]'),'test');
   page.once('dialog',d=>d.accept());
-  await page.goBack();
+  await page.click('#discardTimeDraft');
+  await page.waitForSelector('#timeDraftEntry',{state:'hidden'});
   await page.waitForSelector('#storyDialog',{state:'hidden'});
   assert.deepEqual(errors,[]);
   console.log('PASS: 56 responsive views, agenda, reminders, wishes, replies, search, unsaved edits');

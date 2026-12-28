@@ -40,10 +40,11 @@ window.OURS_CLOUD_CONFIG = Object.freeze({
 
 ### 升级已有空间
 
-已启用活动通知的旧数据库按顺序执行以下尚未应用的迁移。新安装使用最新版 `supabase/schema.sql`，已包含两项修复。
+已启用活动通知的旧数据库按顺序执行以下尚未应用的迁移。新安装使用最新版 `supabase/schema.sql`，已包含下列更改。
 
 1. `supabase/migrations/202612170001_pair_status.sql` 增加双人配对状态。创建者沿用 `owner` 身份，加入者沿用 `member` 身份。成员查询独立于同步授权。成功完成记录和照片同步后，服务端才写入当前成员的 `last_sync_at`。旧客户端还没有上报时显示「尚未同步」。
 2. `supabase/migrations/202612170002_sync_empty_next_meeting.sql` 允许「下次见面」留空。PostgREST 会将空日期参数解码成 SQL NULL，函数仅为这项记录将其还原成 JSON null，保留数据库非空约束。
+3. `supabase/migrations/202612280001_daily_note_authors.sql` 限制心里话原文的编辑和撤回权限。它增加一张私有作者表和一个只处理留言的触发器，保留旧记录。旧留言在下次写入时按历史角色归属确认作者，无法确认的保留只读。前端发布前应先执行该迁移。
 
 若先前因空日期中断，先在保存原图的设备打开「我们 → 双人空间 → 立即同步」，成功后再同步另一台设备。两台设备都完成前保留本机数据，避免卸载或清除站点存储。
 

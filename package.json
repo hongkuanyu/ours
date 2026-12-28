@@ -5,6 +5,9 @@
   "scripts": {
     "build": "node scripts/build-site.mjs",
     "preview:pwa": "node scripts/build-site.mjs --preview && node scripts/serve.mjs 4218 --preview",
+    "preview:duo": "npm run build && node scripts/build-site.mjs --preview --duo && node scripts/preview-duo.mjs",
+    "test:duo": "npm run build && node scripts/build-site.mjs --preview --duo && node tests/preview-duo.mjs 4290",
+    "test:phase2": "npm run build && node tests/phase2.mjs",
     "test:static": "node scripts/verify-static.mjs",
     "test:mobile": "npm run build && node tests/mobile.mjs",
     "test:pwa": "npm run build && node scripts/build-site.mjs --preview && node tests/pwa.mjs",

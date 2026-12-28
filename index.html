@@ -189,25 +189,27 @@
     <section class="section schedule-section" id="schedule">
       <div class="section-index reveal"><span>01.5</span><i></i><small>OUR DAYS TOGETHER</small></div>
       <div class="schedule-heading reveal">
-        <div><p class="kicker">把下一次见面，认真写下来</p><h2 class="display-title">计划见面的日子，<br /><em>也计划好好生活。</em></h2></div>
+        <h2 class="agenda-title" id="agendaTitle" aria-live="polite"></h2>
         <div class="schedule-heading-actions">
           <button class="primary-button" id="addEvent" type="button">＋ 约会</button>
-          <button class="text-button" id="openReminders" type="button">提醒</button>
+          <button class="text-button" id="openReminders" type="button" aria-label="提醒中心">提醒</button>
+          <button type="button" id="scheduleOptions" aria-label="更多日历选项" aria-controls="scheduleTools" aria-expanded="false">•••</button>
         </div>
       </div>
-      <div class="schedule-toolbar reveal">
+      <div id="scheduleTools" hidden>
         <div class="segmented-control" id="scheduleViewToggle">
           <button class="is-active" data-schedule-view="calendar" type="button">日历</button>
           <button data-schedule-view="list" type="button">列表</button>
         </div>
-        <div class="schedule-date-nav">
-          <button id="schedulePrevMonth" type="button" aria-label="上个月">←</button>
-          <button id="scheduleToday" type="button">今天</button>
-          <strong id="calendarMonthLabel">本月</strong>
-          <button id="scheduleNextMonth" type="button" aria-label="下个月">→</button>
-        </div>
         <label class="schedule-filter">状态<select id="scheduleStatusFilter"><option value="all">全部</option><option value="planned">待计划</option><option value="confirmed">已确认</option><option value="completed">已完成</option><option value="cancelled">已取消</option></select></label>
         <button class="schedule-export" id="exportCalendarIcs" type="button">导出日历</button>
+      </div>
+      <div id="agendaLead"></div>
+      <div class="schedule-date-nav">
+        <button id="calendarMonthLabel" type="button" aria-expanded="false" aria-controls="scheduleCalendar">本月</button>
+        <button id="schedulePrevMonth" type="button" aria-label="上周">‹</button>
+        <button id="scheduleToday" type="button">今天</button>
+        <button id="scheduleNextMonth" type="button" aria-label="下周">›</button>
       </div>
       <div id="scheduleDrafts" hidden></div>
       <div class="calendar-shell reveal" id="scheduleCalendar"></div>
@@ -284,6 +286,7 @@
     <section id="memories" class="journal" aria-labelledby="appViewTitle-memories">
       <span id="relationshipLog"></span>
       <header class="journal-head"><div><h2 id="appViewTitle-memories">我们的时光</h2><small id="timeCounts"></small></div><button type="button" id="addMemory" class="wine-btn">＋ 记录今天</button></header>
+      <button type="button" id="timeDraftEntry" hidden></button>
       <div class="time-views" role="group" aria-label="浏览时光">
         <button data-view="feed">时间线</button><button data-view="wall">照片墙</button><button data-view="month">日历</button>
       </div>
@@ -531,12 +534,18 @@
   <div class="modal-layer cooking-mode-layer" id="cookingModeLayer" hidden>
     <button class="modal-backdrop" id="cookingModeBackdrop" type="button" aria-label="关闭做菜模式"></button>
     <section class="cooking-mode-dialog" role="dialog" aria-modal="true" aria-labelledby="cookingModeTitle">
-      <header><div><p>IMMERSIVE COOKING MODE</p><h2 id="cookingModeTitle">做菜</h2></div><button class="close-button" id="closeCookingMode" type="button" aria-label="关闭做菜模式">×</button></header>
+      <header><div><p>一起做饭</p><h2 id="cookingModeTitle">做菜</h2></div><button class="close-button" id="closeCookingMode" type="button" aria-label="关闭做菜模式">×</button></header>
       <div class="cooking-mode-progress"><span id="cookModeProgress">0 / 0</span><i><b id="cookModeProgressBar"></b></i></div>      <div class="cooking-mode-body">
         <aside><h3>准备食材</h3><ul id="cookModeIngredients"></ul></aside>
-        <main><span class="kicker">CURRENT STEP</span><h3 id="cookModeStepTitle">准备开始</h3><p id="cookModeStepText"></p>          <div class="cook-timer"><output id="cookTimerDisplay">05:00</output><input id="cookTimerMinutes" type="number" min="1" max="90" value="5" aria-label="计时分钟" /><button id="cookTimerStart" type="button">开始计时</button><button id="cookTimerReset" type="button">重置</button></div>
-          <p class="timer-note" id="cookTimerNote">计时基于真实时间，可切换后台；网页关闭后不会弹出系统提醒。</p>
-        </main></div><footer><button id="cookPrev" type="button">← 上一步</button><button id="cookPause" type="button">保存并退出</button><button id="cookNext" type="button">下一步 →</button><button class="primary-button" id="cookModeFinish" type="button">完成烹饪 <span>↗</span></button></footer></section></div>
+        <div class="cook-step">
+          <h3 id="cookModeStepTitle">准备开始</h3><p id="cookModeStepText"></p>
+          <div class="cook-timer" role="group" aria-label="做饭计时器">
+            <output role="timer" aria-live="off" aria-label="剩余时间" id="cookTimerDisplay">05:00</output>
+            <label><input id="cookTimerMinutes" type="number" min="1" max="90" step="1" value="5" inputmode="numeric" aria-label="计时分钟" /> 分钟</label>
+            <button id="cookTimerStart" type="button">开始计时</button><button id="cookTimerReset" type="button">重置</button>
+          </div>
+          <p class="timer-note" id="cookTimerNote" role="status">网页关闭后不会发出系统提醒。</p>
+        </div></div><footer><button id="cookPrev" type="button">← 上一步</button><button id="cookPause" type="button">保存并退出</button><button id="cookNext" type="button">下一步 →</button><button class="primary-button" id="cookModeFinish" type="button">完成烹饪 <span>↗</span></button></footer></section></div>
   <div class="modal-layer cooking-result-layer" id="cookingResultLayer" hidden>
     <button class="modal-backdrop" id="cookingResultBackdrop" type="button" aria-label="关闭做菜结果"></button>
     <section class="cooking-result-dialog" role="dialog" aria-modal="true" aria-labelledby="cookingResultTitle">

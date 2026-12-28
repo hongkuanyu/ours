@@ -2387,8 +2387,8 @@ body::after {
 .cooking-mode-body aside { padding-right: 28px; border-right: 1px solid var(--line); }
 .cooking-mode-body h3 { font-family: var(--serif); font-size: 26px; font-weight: 400; }
 .cooking-mode-body aside ul { margin: 0; padding-left: 18px; color: var(--cream-soft); font-size: 12px; line-height: 1.9; }
-.cooking-mode-body main > h3 { margin-top: 16px; font-size: clamp(32px,4vw,50px); line-height: 1.08; }
-.cooking-mode-body main > p { min-height: 80px; color: var(--cream-soft); font-size: 18px; line-height: 1.8; }
+.cooking-mode-body .cook-step > h3 { margin-top: 16px; font-size: clamp(32px,4vw,50px); line-height: 1.08; }
+.cooking-mode-body .cook-step > p { min-height: 80px; color: var(--cream-soft); font-size: 18px; line-height: 1.8; }
 .cook-timer { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 26px; padding: 14px; border: 1px solid var(--line); }
 .cook-timer output { min-width: 92px; color: var(--gold); font-family: var(--serif); font-size: 38px; }
 .cook-timer input { width: 58px; height: 40px; border: 1px solid var(--line); color: var(--cream); background: transparent; text-align: center; }

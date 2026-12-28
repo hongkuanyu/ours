@@ -12,8 +12,6 @@
   const focusReturn = new WeakMap();
   let cookingModeDishId = '';
   let cookingModeStep = 0;
-  let timerEnd = 0;
-  let timerRemaining = 0;
   let timerInterval = 0;
   let resultPhotoBlob = null;
   let resultPhotoUrl = '';
@@ -213,52 +211,86 @@
       wishId: wish.id,
     });
   }
-  function stopTimer() {
-    window.clearInterval(timerInterval);
-    timerInterval = 0;
+  // Countdown state belongs to this device, never the shared cooking checklist.
+  const timerKey = 'ours-kitchen-timers-v1';
+  let timers = readTimers();
+  function readTimers() {
+    const list = store.getJSON(timerKey, []);
+    if (!Array.isArray(list)) return new Map();
+    const recent = list.filter(t => typeof t?.id === 'string' && Number.isFinite(t.end)
+      && Number.isFinite(t.left) && t.minutes >= 1 && t.minutes <= 90 && t.saved > Date.now() - 86400000);
+    return new Map(recent.map(t => [t.id, t]));
   }
-
-  function formatTimer(seconds) {
-    const safe = Math.max(0, Math.ceil(seconds));
-    return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
-  }
-
-  function renderTimer() {
-    const display = $('#cookTimerDisplay');
-    if (!display) return;
-    let remaining = timerRemaining;
-    if (timerEnd) remaining = Math.max(0, (timerEnd - Date.now()) / 1000);
-    display.textContent = formatTimer(remaining);
-    if (timerEnd && remaining <= 0) {
-      stopTimer();
-      timerEnd = 0;
-      timerRemaining = 0;
-      display.textContent = '00:00';
-      $('#cookTimerNote').textContent = '时间到了。网页关闭后不会发送系统通知，请留意锅里的变化。';
-      toast('计时结束，可以检查火候了。');
+  function persistTimers() {
+    if (!store.setJSON(timerKey, Array.from(timers.values()))) {
+      toast('计时在当前页面继续，关闭后可能无法恢复。');
     }
   }
-
-  function resetCookTimer() {
-    stopTimer();
-    timerEnd = 0;
-    timerRemaining = 0;
+  function formatTimer(seconds) {
+    const safe = Math.max(0, Math.ceil(seconds));
+    return [Math.floor(safe / 60), safe % 60].map(n => String(n).padStart(2, '0')).join(':');
+  }
+  function chosenMinutes() {
+    return Math.max(1, Math.min(90, Math.round(Number($('#cookTimerMinutes').value) || 5)));
+  }
+  function renderTimer() {
+    const now = Date.now();
+    let changed = false, ticking = false;
+    for (const t of timers.values()) {
+      if (!t.end) continue;
+      if (t.end > now) { ticking = true; continue; }
+      t.end = t.left = 0;
+      changed = true;
+      if (!document.hidden && now - t.saved < (t.minutes + 2) * 60000) {
+        const name = api.allDishes().find(d => d.id === t.id)?.name;
+        toast((name ? name + ' · ' : '') + '时间到了，检查一下火候。');
+        window.OURS_FEEDBACK?.pulse('done');
+      }
+    }
+    if (changed) persistTimers();
+    if (ticking && !timerInterval) timerInterval = window.setInterval(renderTimer, 450);
+    if (!ticking && timerInterval) { clearInterval(timerInterval); timerInterval = 0; }
+    if (!cookingModeDishId) return;
+    const t = timers.get(cookingModeDishId);
+    const remaining = t ? (t.end ? t.end - now : t.left) : chosenMinutes() * 60000;
+    const display = $('#cookTimerDisplay');
+    const text = formatTimer(remaining / 1000);
+    if (display.textContent !== text) display.textContent = text;
+    const state = !t ? 'idle' : t.end ? 'running' : t.left ? 'paused' : 'done';
+    if (display.dataset.state === state) return;
+    display.dataset.state = state;
     const minutes = $('#cookTimerMinutes');
-    if (minutes) minutes.value = '5';
-    const note = $('#cookTimerNote');
-    if (note) note.textContent = '计时按真实时间计算，切换页面也不会累计出错；网页关闭后不会弹出系统提醒。';
+    minutes.disabled = state === 'running' || state === 'paused';
+    if (t) minutes.value = String(t.minutes);
+    $('#cookTimerStart').textContent = {idle:'开始计时',running:'暂停',paused:'继续计时',done:'再计一次'}[state];
+    $('#cookPause').textContent = state === 'running' ? '保留计时并退出' : '保存并退出';
+    $('#cookTimerNote').textContent = {
+      idle:'关闭网页后没有系统提醒，请留意时间。',
+      running:'退出做饭页后继续倒计时。关闭网页后没有系统提醒。',
+      paused:'已暂停。点继续计时，或重置后修改分钟数。',
+      done:'时间到了，检查一下火候。'
+    }[state];
+  }
+  function resetCookTimer() {
+    timers.delete(cookingModeDishId);
+    persistTimers();
+    $('#cookTimerMinutes').value = '5';
     renderTimer();
   }
-
   function startCookTimer() {
-    const minutes = Math.max(1, Math.min(90, Number($('#cookTimerMinutes').value) || 5));
-    $('#cookTimerMinutes').value = String(minutes);
-    timerRemaining = minutes * 60;
-    timerEnd = Date.now() + timerRemaining * 1000;
-    stopTimer();
+    const id = cookingModeDishId;
+    if (!id) return;
+    const now = Date.now();
+    const current = timers.get(id);
+    if (current?.end) {
+      timers.set(id, {...current, left: Math.max(0, current.end - now), end:0, saved:now});
+    } else {
+      const minutes = chosenMinutes();
+      timers.set(id, {id, minutes, end:now + (current?.left || minutes * 60000), left:0, saved:now});
+    }
+    persistTimers();
     renderTimer();
-    timerInterval = window.setInterval(renderTimer, 500);
-    toast(`开始计时 ${minutes} 分钟。`);
+    window.OURS_FEEDBACK?.pulse('select');
   }
 
   function openCookingMode(dishId) {
@@ -276,14 +308,13 @@
     }
     $('#cookingModeTitle').textContent = dish.name;
     $('#cookModeIngredients').innerHTML = dish.ingredients.map((item) => `<li>${escapeHTML(item)}</li>`).join('');
-    stopTimer();
-    timerEnd = 0;
-    timerRemaining = 0;
-    $('#cookTimerMinutes').value = '5';
-    $('#cookTimerDisplay').textContent = '05:00';
-    $('#cookTimerNote').textContent = '计时按真实时间计算，切换页面也不会累计出错；网页关闭后不会弹出系统提醒。';
+    $('#cookTimerMinutes').value = String(timers.get(dishId)?.minutes || 5);
+    $('#cookTimerDisplay').dataset.state = '';
+    renderTimer();
     renderCookingStep();
     openLayer($('#cookingModeLayer'), $('.cooking-mode-dialog'));
+    $('.cooking-mode-dialog').scrollTop=0;
+    $('.cooking-mode-body').scrollTop=0;
   }
 
   function renderCookingStep() {
@@ -301,7 +332,11 @@
     $('#cookNext').textContent = state.steps[cookingModeStep]
       ? (cookingModeStep === total - 1 ? '这一步已完成' : '下一步 →')
       : (cookingModeStep === total - 1 ? '完成这一步' : '完成并继续 →');
-    $('#cookModeFinish').classList.toggle('is-ready', done === total);
+    const finish=$('#cookModeFinish');
+    finish.classList.toggle('is-ready',done===total);
+    finish.disabled=done!==total;
+    finish.textContent=done===total?'完成烹饪':'还剩 '+(total-done)+' 步';
+    $('#cookNext').disabled=done===total && cookingModeStep===total-1;
   }
 
   function markCookingStepDone() {
@@ -321,13 +356,9 @@
   }
 
   function closeCookingMode() {
-    if (timerEnd) {
-      timerRemaining = Math.max(0, (timerEnd - Date.now()) / 1000);
-      timerEnd = 0;
-    }
-    stopTimer();
+    const active = timers.get(cookingModeDishId)?.end > Date.now();
     closeLayer($('#cookingModeLayer'), $('.cooking-mode-dialog'));
-    toast('进度已经保留，回来可以接着做。');
+    if (active) toast('计时仍在继续，回到这道菜可以查看。');
   }
 
   function openCookingResult() {
@@ -339,13 +370,12 @@
       toast(`还有 ${dish.steps.length - done} 个步骤没有勾选。`);
       return;
     }
-    stopTimer();
-    timerEnd = 0;
-    timerRemaining = 0;
+    resetCookTimer();
     hideLayerNow($('#cookingModeLayer'), $('.cooking-mode-dialog'));
     resultPhotoBlob = null;
     if (resultPhotoUrl) URL.revokeObjectURL(resultPhotoUrl);
     resultPhotoUrl = '';
+    $('#cookingResultTitle').textContent='记录这次做菜';
     $('#cookingResultSuccess').hidden = true;
     $('#cookingResultBody').hidden = false;
     $('#cookingResultBody').innerHTML = `
@@ -355,9 +385,9 @@
           <label class="field">给自己打个分<select id="resultCookRating"><option value="5">5 · 很好吃</option><option value="4">4 · 不错</option><option value="3">3 · 还可以</option><option value="2">2 · 再练练</option><option value="1">1 · 下次一定</option></select></label>
         </div>
         <label class="field">这次的火候和心得<textarea id="resultCookNotes" rows="3" maxlength="240" placeholder="比如：这次汤汁收得刚好。"></textarea></label>
-        <label class="field">这次的真实反馈<textarea id="resultCookFeedback" rows="3" maxlength="160" placeholder="如果她说了什么，可以记在这里。"></textarea></label>
+        <label class="field">这次的真实反馈<textarea id="resultCookFeedback" rows="3" maxlength="160" placeholder="对方怎么说？也可以留空。"></textarea></label>
         <label class="result-photo-field">成品照片（可选）<input id="resultCookPhoto" type="file" accept="image/*" /><img id="resultCookPhotoPreview" src="assets/dish-custom.svg" alt="成品照片预览" /><small>照片将被压缩。${window.OURS_NAMES.visibility()}。</small></label>
-        <p class="profile-note">不强迫填写全部内容。照片和反馈都可以留空。</p>
+        <p class="profile-note" id="resultPhotoStatus" role="status">照片和反馈都可以留空。</p>
         <button class="primary-button result-submit" id="saveCookingResult" type="submit">保存这次做菜 <span>↗</span></button>
       </form>`;
     openLayer($('#cookingResultLayer'), $('.cooking-result-dialog'));
@@ -400,6 +430,7 @@
       return;
     }
     const button = $('#saveCookingResult');
+    if (button.disabled) return;
     button.disabled = true;
     const logId = `${dish.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const photoId = resultPhotoBlob ? `cook-${logId}` : '';
@@ -439,7 +470,7 @@
     api.decorateDishCards();
     api.renderCookingDashboard();
     document.dispatchEvent(new CustomEvent('ours:data-changed'));
-    api.sparkle(window.innerWidth / 2, window.innerHeight / 2);
+    window.OURS_FEEDBACK?.pulse('done');
     renderCookingResultSuccess();
   }
 
@@ -454,12 +485,14 @@
     $('#cookingResultBody').hidden = true;
     const success = $('#cookingResultSuccess');
     success.hidden = false;
+    $('#cookingResultTitle').textContent='这顿饭做好了';
+    $('.cooking-result-dialog').scrollTop=0;
     success.innerHTML = `
-      <span class="result-seal">O.</span>
-      <p>COOKED WITH LOVE</p>
-      <h3>${escapeHTML(lastResult.dish.name)}，已经端上我们的桌。</h3>
-      <p>${lastResult.log.rating} 分 · ${escapeHTML(lastResult.log.date)}${lastResult.log.notes ? ` · ${escapeHTML(lastResult.log.notes)}` : ''}</p>
-      <button type="button" data-cook-result="memory">${existing ? '查看已保存的回忆' : '把今天收进回忆'}</button>
+      <img class="result-cover" src="${escapeHTML(resultPhotoUrl || lastResult.dish.image || 'assets/dish-custom.svg')}" alt="">
+      <p>${escapeHTML(lastResult.log.date)}　·　${lastResult.log.rating} 分</p>
+      <h3>${escapeHTML(lastResult.dish.name)}</h3>
+      <p>${escapeHTML(lastResult.log.notes || '今天的做菜记录已保存。')}</p>
+      <button type="button" data-cook-result="memory">${existing ? '查看这顿饭的时光' : '把这顿饭留在时光'}</button>
       <button type="button" data-cook-result="share">分享这次做菜</button>
       <button type="button" data-cook-result="close">先到这里</button>`;
   }
@@ -485,18 +518,8 @@
       dishId: dish.id,
       cookingLogId: log.id,
     };
-    if (resultPhotoBlob) prefill.photoBlob = resultPhotoBlob;
-    else if (log.photoId) {
-      store.getPhoto(log.photoId).then((blob) => {
-        if (blob) prefill.photoBlob = blob;
-        closeLayer($('#cookingResultLayer'), $('.cooking-result-dialog'));
-        window.setTimeout(() => api.openMemoryEditor(null, prefill), reducedMotion ? 0 : 180);
-      }).catch(() => {
-        closeLayer($('#cookingResultLayer'), $('.cooking-result-dialog'));
-        window.setTimeout(() => api.openMemoryEditor(null, prefill), reducedMotion ? 0 : 180);
-      });
-      return;
-    }
+    // The cooking log already owns this photo. Reuse its ID in the memory.
+    if (log.photoId) prefill.photoId=log.photoId;
     closeLayer($('#cookingResultLayer'), $('.cooking-result-dialog'));
     window.setTimeout(() => api.openMemoryEditor(null, prefill), reducedMotion ? 0 : 180);
   }
@@ -879,6 +902,22 @@
       cookingModeStep = Math.min(dish.steps.length - 1, cookingModeStep + 1);
       renderCookingStep();
     });
+    $('#cookTimerMinutes').addEventListener('input', () => {
+      const id = cookingModeDishId;
+      if (timers.has(id) && !timers.get(id).end && !timers.get(id).left) {
+        timers.delete(id);
+        persistTimers();
+      }
+      renderTimer();
+    });
+    $('#cookTimerMinutes').addEventListener('change', e => { e.target.value = String(chosenMinutes()); });
+    window.addEventListener('storage', e => {
+      if (e.key !== window.OURS_DEVICE.keyFor(timerKey)) return;
+      timers = readTimers();
+      $('#cookTimerDisplay').dataset.state = '';
+      renderTimer();
+    });
+    renderTimer();
     $('#cookTimerStart')?.addEventListener('click', startCookTimer);
     $('#cookTimerReset')?.addEventListener('click', resetCookTimer);
     $('#cookModeFinish')?.addEventListener('click', openCookingResult);
@@ -892,15 +931,23 @@
       if (event.target.id !== 'resultCookPhoto') return;
       const file = event.target.files?.[0];
       if (!file) return;
+      const button=$('#saveCookingResult'), info=$('#resultPhotoStatus');
+      button.disabled=true;
+      event.target.disabled=true;
+      info.textContent='正在处理照片…';
       try {
-        resultPhotoBlob = await compressResultPhoto(file);
+        const photo=await compressResultPhoto(file);
+        if (!button.isConnected) return;
+        resultPhotoBlob=photo;
         if (resultPhotoUrl) URL.revokeObjectURL(resultPhotoUrl);
-        resultPhotoUrl = URL.createObjectURL(resultPhotoBlob);
-        $('#resultCookPhotoPreview').src = resultPhotoUrl;
-        toast('成品照片已经准备好。');
+        resultPhotoUrl=URL.createObjectURL(photo);
+        $('#resultCookPhotoPreview').src=resultPhotoUrl;
+        info.textContent='成品照已就绪。';
       } catch (error) {
-        resultPhotoBlob = null;
-        toast(error.message || '成品照片处理失败。');
+        info.textContent=error.message || '这张照片处理失败，请重新选择。';
+      } finally {
+        button.disabled=false;
+        event.target.disabled=false;
       }
     });
     $('#cookingHistory')?.addEventListener('click', (event) => {
@@ -935,7 +982,7 @@
       if (openDishId && !$('#dishLayer').hidden) renderCookingHistory(openDishId);
     });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && timerEnd) renderTimer();
+      if (!document.hidden) renderTimer();
     });
 
     document.addEventListener('keydown', (event) => {
@@ -949,6 +996,7 @@
       if (event.key === 'Escape' && top) {
         event.preventDefault();
         if(top[0].id==='profileLayer')closeProfile();
+        else if(top[0].id==='cookingModeLayer')closeCookingMode();
         else closeLayer(top[0], top[1]);
         return;
       }

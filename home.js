@@ -2,6 +2,7 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   const shell = window.OURS_APP_SHELL;
+  $('#openReminders').innerHTML=shell.icon('bell');
   const pages = {
     life: [['menu','选菜'],['weeklyMenuCard','一周菜单'],['cooking','做饭记录']],
     memories: [['memories','相册与记录'],['daily','心里话']],
@@ -21,6 +22,74 @@
   basics.innerHTML='<div id="ourDates"></div><div class="home-links">'+details.map(([id,icon,title,desc])=>
     '<a href="#/us/'+id+'">'+shell.icon(icon)+'<strong>'+title+'</strong><small id="hint-'+id+'">'+desc+'</small>'+shell.icon('chevron')+'</a>').join('')+'</div>';
   home.after(basics);
+  // These preferences follow this account on this device only.
+  const preferenceKey='ours-display-v1';
+  const options=window.OURS_STORE.getJSON(preferenceKey,{}) || {};
+  const darkOS=matchMedia('(prefers-color-scheme: dark)');
+  const contrastOS=matchMedia('(prefers-contrast: more)');
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  const appearance=document.createElement('details');
+  appearance.id='appearance';
+  appearance.innerHTML='<summary>'+shell.icon('settings')+'<strong>显示与触感</strong><small></small>'+shell.icon('chevron')+'</summary>'+
+    '<div class="appearance-controls">'+
+    '<label>外观<select id="displayTheme"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>'+
+    '<label>文字大小<select id="displaySize"><option value="system">标准</option><option value="large">较大</option><option value="larger">大号</option></select></label>'+
+    '<label>提高对比度<input id="displayContrast" type="checkbox"></label>'+
+    (navigator.vibrate?'<label>操作振动<input id="displayTouch" type="checkbox"></label>':'')+
+    '<small id="displayStatus" role="status">设置只保存在本机。遵循系统的减弱动态效果设置。</small></div>';
+  basics.append(appearance);
+  const theme=$('#displayTheme'),size=$('#displaySize'),contrast=$('#displayContrast'),touch=$('#displayTouch');
+  theme.value=['light','dark'].includes(options.theme)?options.theme:'system';
+  size.value=['large','larger'].includes(options.size)?options.size:'system';
+  contrast.checked=!!options.contrast;
+  if(touch) touch.checked=options.touch!==false;
+  function display() {
+    const root=document.documentElement;
+    const dark=theme.value==='system'?darkOS.matches:theme.value==='dark';
+    root.dataset.appearance=dark?'dark':'light';
+    root.dataset.textSize=size.value;
+    root.classList.toggle('high-contrast',contrast.checked||contrastOS.matches);
+    const meta=$('meta[name=theme-color]');
+    if(meta) meta.content=dark?'#101923':'#fafaf7';
+    $('#appearance summary small').textContent=theme.selectedOptions[0].textContent+' · '+size.selectedOptions[0].textContent;
+  }
+  for (const mq of [darkOS,contrastOS]) mq.addEventListener('change',display);
+  display();
+  appearance.addEventListener('change',()=>{
+    display();
+    const ok=window.OURS_STORE.setJSON(preferenceKey,{theme:theme.value,size:size.value,contrast:contrast.checked,touch:touch?.checked});
+    $('#displayStatus').textContent=ok?'已保存在本机。':'本机空间不足，设置仅在本次打开期间生效。';
+    if (touch?.checked) pulse('select');
+  });
+  appearance.addEventListener('toggle',()=>{
+    if(appearance.open) appearance.scrollIntoView({block:'nearest',behavior:reducedMotion.matches?'instant':'smooth'});
+  });
+  document.addEventListener('ours:open-display',()=>{
+    if (shell.currentRoute()!=='us' || basics.hidden) shell.navigate('us');
+    appearance.open=true;
+    requestAnimationFrame(()=>{
+      appearance.scrollIntoView({block:'nearest'});
+      appearance.querySelector('summary').focus({preventScroll:true});
+    });
+  });
+  const effects=new WeakMap();
+  const live=document.createElement('span');
+  live.className='app-route-announcer';
+  live.role='status';
+  document.body.append(live);
+  function pulse(type) {
+    if (!touch?.checked || reducedMotion.matches || document.hidden) return;
+    try { navigator.vibrate(type==='done'?16:8); } catch {}
+  }
+  function saved(button,label='已保存') {
+    pulse('done');
+    live.textContent=label;
+    if (!button?.isConnected || !button.getClientRects().length) return;
+    clearTimeout(effects.get(button));
+    button.dataset.saved=label;
+    effects.set(button,setTimeout(()=>{delete button.dataset.saved;effects.delete(button);live.textContent='';},1200));
+  }
+  window.OURS_FEEDBACK={saved,pulse};
   const heart=$('#heartButton');
   heart.insertAdjacentHTML('afterbegin',shell.icon('us'));
   heart.setAttribute('aria-label','送一颗爱心');

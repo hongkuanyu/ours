@@ -4,51 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 import jsQR from 'jsqr';
-import { PGlite } from '@electric-sql/pglite';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import {db,users,methods,call} from './pair-db.mjs';
 
-const db = new PGlite({ extensions: { pgcrypto } });
-const schema = fs.readFileSync('supabase/schema.sql','utf8');
-const section = (a,b) => schema.slice(schema.indexOf(a),schema.indexOf(b, schema.indexOf(a)+1));
-const migration = fs.readFileSync('supabase/migrations/202612170001_pair_status.sql','utf8');
-const emptyMeetingMigration = fs.readFileSync('supabase/migrations/202612170002_sync_empty_next_meeting.sql','utf8');
-const users = [crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
-await db.exec(`create role authenticated; create role anon; create schema auth;
-create table auth.users (id uuid primary key);
-create function auth.uid() returns uuid language sql as
-'select current_setting(''test.uid'',true)::uuid';
-insert into auth.users values ${users.map(id => "('" + id + "')").join(',')};
-` + schema.slice(0,schema.indexOf('create or replace function public.ours_push_record'))
-  + section('create or replace function public.ours_list_records','-- ===== Activity')
-  + section('drop function if exists public.ours_push_record','create or replace function public.ours_get_notification_preferences'));
-await db.exec(migration);
-await db.exec(migration);
-const pushDefinition = () => db.query("select replace(prosrc,chr(13),'') as body from pg_proc where oid='public.ours_push_record(uuid,text,jsonb,integer,uuid,boolean)'::regprocedure");
-const freshInstall = await pushDefinition();
-await db.exec(emptyMeetingMigration);
-await db.exec(emptyMeetingMigration);
-assert.deepEqual((await pushDefinition()).rows, freshInstall.rows, 'upgrades and fresh installs must agree');
-const methods = {
-  ours_my_couple: [], ours_create_couple: ['p_name'], ours_create_invite:['p_couple_id'],
-  ours_accept_invite: ['p_token'], ours_pair_status:['p_couple_id','p_synced'],
-  ours_push_record:['p_couple_id','p_record_key','p_payload','p_base_version','p_mutation_id','p_notify'],
-  ours_register_photo:['p_couple_id','p_photo_id','p_storage_path','p_content_type'],
-  ours_list_photos:['p_couple_id'], ours_list_records:['p_couple_id']
-};
-async function call(id, name, args) {
-  const params = methods[name].map(k => args[k]);
-  return db.transaction(async tx => {
-    await tx.query("select set_config('test.uid', $1, true)",[id]);
-    await tx.exec('set local role authenticated');
-    if (name === 'ours_push_record') {
-      // Match PostgREST: a top-level JSON null becomes SQL NULL at the RPC boundary.
-      const decoded = await tx.query('select p_payload::text as value from json_to_record($1::json) as incoming(p_payload jsonb)', [JSON.stringify(args)]);
-      params[methods[name].indexOf('p_payload')] = decoded.rows[0].value;
-    }
-    const result = await tx.query('select * from public.'+name+'('+params.map((_,i)=>'$'+(i+1)).join(',')+')',params);
-    return result.rows;
-  });
-}
 const browser = await chromium.launch({ executablePath:process.env.CHROME_BIN || undefined });
 const root = 'http://127.0.0.1:4192/ours/';
 const errors = [];
@@ -362,32 +319,88 @@ try {
   for (const page of devices) {
     assert.equal(await page.evaluate(()=>window.OURS_STORE.getJSON('ours-todos-v1',[]).length),2);
   }
-  // A real collision must not discard unrelated new entries on either side.
-  for (const page of devices) {
-    await page.goto(root+'#/memories/daily');
-    await page.locator('.daily-note-item').filter({hasText:'A出发了'}).locator('[data-note-edit]').click();
-    await page.fill('#dailyNoteInput',page===chef?'六点到':'七点到');
-    await page.click('#dailyNoteForm [type=submit]');
-    await page.fill('#dailyNoteInput',page===chef?'带水':'带伞');
-    await page.click('#dailyNoteForm [type=submit]');
-  }
-  await sync(chef);
+  // Both the controls and the server must enforce individual authorship.
+  const notesKey='ours-daily-notes-v1';
+  const sharedNotes=async()=> (await call(users[0],'ours_list_records',{p_couple_id:cid})).find(r=>r.record_key===notesKey);
+  const snapshot=await sharedNotes();
+  const theirs = guest.locator('.daily-note-item').filter({hasText:'A出发了'});
+  for (const page of devices) await page.goto(root+'#/memories/daily');
+  assert.equal(await theirs.locator('[data-note-edit],[data-note-delete]').count(),0);
+  await theirs.locator('[data-note-fold]').click();
+  assert.equal(await guest.locator('.daily-note-item :text("A出发了")').count(),0);
+  await guest.locator('[data-note-fold]:has-text("展开")').click();
+  await snap(guest,'other-author-reply-only');
+  assert.equal(await theirs.locator('[data-reply]').count(),1);
+  const pushGuest=(notes,v=snapshot.version)=>call(users[1],'ours_push_record',{
+    p_couple_id:cid,p_record_key:notesKey,p_payload:notes,p_base_version:v,p_mutation_id:crypto.randomUUID(),p_notify:false
+  });
+  const old=snapshot.payload.find(n=>n.text==='A出发了');
+  const overwrite=snapshot.payload.map(n=>n===old?{...n,text:'旧设备修改'}:n);
+  await assert.rejects(pushGuest(overwrite),/OURS_NOTE_AUTHOR/);
+  await assert.rejects(pushGuest(snapshot.payload.filter(n=>n!==old)),/OURS_NOTE_AUTHOR/);
+  await assert.rejects(pushGuest([...snapshot.payload,{...old,id:'invalid-claim'}]),/OURS_NOTE_AUTHOR/);
+  await assert.rejects(pushGuest([...snapshot.payload,old]),/OURS_NOTE_FORMAT/);
+  await assert.rejects(pushGuest(snapshot.payload.map(n=>n!==old?{...n,by:'owner'}:n)),/OURS_NOTE_AUTHOR/);
+  assert.deepEqual((await sharedNotes()).payload,snapshot.payload);
+  await guest.evaluate(notes=>window.OURS_STORE.setJSON('ours-daily-notes-v1',notes),overwrite);
+  await exchange();
+  assert.equal(await guest.evaluate(()=>window.OURS_STORE.getJSON('ours-private-note-copies',[])[0].text),'旧设备修改');
+  assert.deepEqual((await sharedNotes()).payload,snapshot.payload);
+  assert.equal((await sharedNotes()).version,snapshot.version,'a repaired queue must not resend identical notes');
+  // Simulate another device belonging to the same author. Keep both parties'
+  // independent additions while resolving an authentic collision.
+  const authorRow=chef.locator('.daily-note-item').filter({hasText:'A出发了'});
+  await authorRow.locator('[data-note-edit]').click();
+  await chef.fill('#dailyNoteInput','七点到');
+  await chef.click('#dailyNoteForm [type=submit]');
+  await chef.fill('#dailyNoteInput','带水');
+  await chef.click('#dailyNoteForm [type=submit]');
+  const otherDevice=snapshot.payload.map(n=>n===old?{...n,text:'六点到',updatedAt:new Date().toISOString()}:n);
+  assert.equal((await push(notesKey,otherDevice,snapshot.version))[0].status,'ok');
+  await guest.fill('#dailyNoteInput','带伞');
+  await guest.click('#dailyNoteForm [type=submit]');
   await sync(guest);
-  assert.equal((await checkAudit(guest)).conflicts,1);
-  await guest.goto(root+'#/us/cloudSync');
-  const conflict=guest.locator('.cloud-conflict');
-  assert.match(await conflict.innerText(),/七点到/);
-  assert.match(await conflict.innerText(),/六点到/);
-  await conflict.scrollIntoViewIfNeeded();
-  await snap(guest,'conflict');
-  await conflict.locator('[data-cloud-resolve=remote]').click();
-  await guest.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
+  await sync(chef);
+  assert.equal((await checkAudit(chef)).conflicts,1);
+  await chef.goto(root+'#/us/cloudSync');
+  const noteConflict=chef.locator('.cloud-conflict');
+  assert.match(await noteConflict.innerText(),/七点到/);
+  assert.match(await noteConflict.innerText(),/六点到/);
+  await noteConflict.scrollIntoViewIfNeeded();
+  await snap(chef,'noteConflict');
+  await noteConflict.locator('[data-cloud-resolve=remote]').click();
+  await chef.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
   await exchange();
   for(const page of devices){
     const notes=await page.evaluate(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).map(n=>n.text));
     assert.deepEqual(notes.sort(),['B带了伞','六点到','带水','带伞'].sort());
   }
-  console.log('PASS: same-field conflict compares both versions and keeps independent edits');
+  await guest.goto(root+'#/memories/daily');
+  await guest.fill('#dailyNoteInput','可以撤回');
+  await guest.click('#dailyNoteForm [type=submit]');
+  await exchange();
+  const beforeWithdrawal=await sharedNotes();
+  guest.once('dialog',d=>d.accept());
+  await guest.locator('.daily-note-item').filter({hasText:'可以撤回'}).locator('[data-note-delete]').click();
+  await exchange();
+  const withdrawn=await sharedNotes();
+  assert.equal(withdrawn.payload.some(n=>n.text==='可以撤回'),false);
+  await assert.rejects(pushGuest(beforeWithdrawal.payload,withdrawn.version),/OURS_NOTE_WITHDRAWN/);
+  // Restoring an old ZIP can include a tombstone and an unrelated new entry.
+  // The former remains private and the latter must still go through.
+  await guest.evaluate(previous=>{
+    const store=window.OURS_STORE;
+    const prior=previous.find(n=>n.text==='可以撤回');
+    store.setJSON('ours-daily-notes-v1',[...previous,{...prior,id:crypto.randomUUID(),text:'撤回之后的新留言'}]);
+    document.dispatchEvent(new CustomEvent('ours:data-changed',{detail:{source:'note'}}));
+  },beforeWithdrawal.payload);
+  await exchange();
+  const after=(await sharedNotes()).payload;
+  assert.ok(after.some(n=>n.text==='撤回之后的新留言'));
+  assert.ok(!after.some(n=>n.text==='可以撤回'));
+  assert.ok(await guest.evaluate(()=>window.OURS_STORE.getJSON('ours-private-note-copies',[]).some(n=>n.text==='可以撤回')));
+  console.log('PASS: authorship, withdrawal, stale restore preserves private text, newer edits still sync');
+  const conflict=guest.locator('.cloud-conflict');
   const week = async page => page.evaluate(() => {
     const data = window.OURS_STORE.getJSON('ours-weekly-menu-v1',{});
     return {span: document.querySelector('#weeklyMenuRange').textContent,
@@ -468,9 +481,14 @@ try {
   await guest.click('#dailyNoteForm [type=submit]');
   await guest.waitForTimeout(1200);
   assert.ok((await checkAudit(guest)).queue>0);
+  const queuedNote=guest.locator('.daily-note-item').filter({hasText:'离线临时留言'});
+  assert.match(await queuedNote.innerText(), /等待联网/);
+  await snap(guest,'offline-note');
   await guest.context().setOffline(false);
   await chef.waitForFunction(()=>window.OURS_STORE.getJSON('ours-daily-notes-v1',[]).some(n=>n.text==='离线临时留言'),null,{timeout:10000});
   assert.equal((await checkAudit(guest)).queue,0);
+  assert.match(await queuedNote.innerText(), /已同步/);
+  await snap(guest,'delivered-note');
   await guest.goto(root+'#/us/cloudSync');
   await idle(guest);
   await action(guest,'logout');
@@ -531,6 +549,41 @@ try {
   await guest.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
   assert.equal(renewals,1);
   console.log('PASS: one session renewal during simultaneous startup requests');
+
+  // Two people can tap "收进时光" for the same meal before either device has synced.
+  for (const page of devices){
+    await page.goto(root+'#/us/cloudSync');
+    await idle(page);
+    await page.uncheck('#cloudAutoSync');
+  }
+  await exchange();
+  const sameMeal='2026-12-28T10:30:00.000Z';
+  const mealStories=page=>page.evaluate(order=>window.OURS_TIME.all()
+    .filter(m=>m.orderKey===order).map(m=>({id:m.id,text:m.text})),sameMeal);
+  for (const page of devices){
+    await page.goto(root+'#/memories');
+    await page.waitForSelector('#addMemory');
+    await page.evaluate(order=>window.OURS_TIME.edit(null,{orderKey:order,type:'food'}),sameMeal);
+    await page.fill('#timeForm [name=text]',page===chef?'意面煮了八分钟':'留一点酱汁');
+    await page.click('#timeForm [type=submit]');
+    await page.waitForSelector('#storyDialog',{state:'hidden'});
+    assert.equal((await mealStories(page)).length,1);
+  }
+  assert.equal((await mealStories(chef))[0].id,(await mealStories(guest))[0].id);
+  assert.equal(await sync(chef),true);
+  await sync(guest);
+  assert.equal((await checkAudit(guest)).conflicts,1);
+  await guest.goto(root+'#/us/cloudSync');
+  const mealConflict=guest.locator('.cloud-conflict');
+  assert.match(await mealConflict.innerText(),/意面煮了八分钟/);
+  assert.match(await mealConflict.innerText(),/留一点酱汁/);
+  await mealConflict.locator('[data-cloud-resolve=remote]').click();
+  await guest.waitForFunction(()=>!window.OURS_CLOUD.getStatus().syncing);
+  await exchange();
+  for (const page of devices){
+    assert.deepEqual((await mealStories(page)).map(m=>m.text),['意面煮了八分钟']);
+  }
+  console.log('PASS: one dinner, simultaneous saves, both versions visible, one shared memory after resolution');
   assert.deepEqual(errors,[]);
   console.log('PASS: QR decode, pending invite, signup, roles, membership, denied third user, replay, failed photo sync, timestamps, order receipt, reload');
 } catch(error) {

@@ -139,6 +139,9 @@ async function moreFlows() {
     await page.waitForSelector('#searchLayer',{state:'hidden'});
     assert.equal(new URL(page.url()).hash,'#/today');
     await visit('plans');
+    assert.equal(await page.locator('[data-select-day]').count(),7);
+    await tap('#calendarMonthLabel');
+    assert.ok(await page.locator('[data-select-day]').count()>=28);
     await tap('#scheduleNextMonth');
     await tap('[data-select-day="2027-01-16"]');
     await tap('#addEvent');

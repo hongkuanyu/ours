@@ -105,18 +105,19 @@ window.OURS_HEARTS=(()=>{
     'ours-quiz-results-v1', 'ours-profile-v1', 'ours-events-v1',
     'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1',
     'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1',
-    'ours-relationship-log-v1', 'ours-form-drafts-v1', 'ours-order-draft-v1'
+    'ours-relationship-log-v1', 'ours-form-drafts-v1', 'ours-order-draft-v1',
+    'ours-time-drafts-v1', 'ours-private-note-copies'
   ];
   // Legacy game keys remain importable/exportable so older backups do not break.
   const ARRAY_KEYS = new Set([
     'ours-custom-dishes-v1', 'ours-supper-wishes-v2', 'ours-memories-v1',
     'ours-shopping-v1', 'ours-daily-notes-v1', 'ours-date-ideas-v1', 'ours-questions-v1', 'ours-events-v1',
-    'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1', 'ours-relationship-log-v1'
+    'ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1', 'ours-relationship-log-v1', 'ours-private-note-copies'
   ]);
   const EMPTY_ARRAY_ON_EXPORT = new Set(['ours-todos-v1', 'ours-gifts-v1', 'ours-preferences-v1', 'ours-diary-drafts-v1', 'ours-relationship-log-v1']);
   const OBJECT_KEYS = new Set([
     'ours-supper-cart-v2', 'ours-supper-last-order-v2', 'ours-cooking-v1', 'ours-profile-v1',
-    'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1', 'ours-form-drafts-v1', 'ours-order-draft-v1'
+    'ours-reminders-v1', 'ours-weekly-menu-v1', 'ours-backup-meta-v1', 'ours-form-drafts-v1', 'ours-order-draft-v1', 'ours-time-drafts-v1'
   ]);
   const LIMITS = {
     backupBytes: 120 * 1024 * 1024,
@@ -297,6 +298,19 @@ window.OURS_HEARTS=(()=>{
     }
     if (ARRAY_KEYS.has(key) && !Array.isArray(parsed)) throw new Error('备份中的列表记录格式不正确。');
     if (OBJECT_KEYS.has(key) && !isPlainObject(parsed)) throw new Error('备份中的对象记录格式不正确。');
+    if (key==='ours-time-drafts-v1') {
+      for (const [slot,d] of Object.entries(parsed)) {
+        if (!(slot==='new' || /^(edit|cook|event|wish|order|day|source):/.test(slot)) ||
+          !isPlainObject(d) || !isPlainObject(d.fields) || typeof d.revision!=='string' ||
+          (d.id!=null && typeof d.id!=='string') ||
+          Object.values(d.fields).some(v=>!['boolean','string'].includes(typeof v)) ||
+          ['text','title','date'].some(k=>typeof d.fields[k]!=='string') ||
+          !Array.isArray(d.photos) || d.photos.some(id=>typeof id!=='string' || !id || id.length>140)) {
+          throw Error('备份中的时光草稿有误，未导入。');
+        }
+      }
+    }
+    if (key==='ours-private-note-copies' && parsed.some(n=>typeof n?.text!=='string')) throw Error('备份中的留言副本有误。');
     if (key === 'ours-next-meeting-v1' && parsed !== null && typeof parsed !== 'string') {
       throw new Error('备份中的见面日期格式不正确。');
     }
@@ -360,7 +374,14 @@ window.OURS_HEARTS=(()=>{
     return restoreValidated(validatePayload(payload));
   }
 
+  function checkDraftPhotos(records,ids) {
+    for (const d of Object.values(JSON.parse(records['ours-time-drafts-v1']||'{}'))) {
+      if (d.photos.some(id=>id.startsWith('draft-photo-') && !ids.has(id))) throw Error('缺少时光草稿中的图片，请先检查备份。');
+    }
+  }
+
   async function restoreValidated(validated) {
+    checkDraftPhotos(validated.records,new Set(validated.photos.map(p=>p.id)));
     const recordSnapshot = snapshotRecords();
     let photoSnapshot = [];
     try {
@@ -404,6 +425,7 @@ window.OURS_HEARTS=(()=>{
     const photos=selection ? [...new Set(selection)].map(id=>({id})) : await listPhotos();
     if (!selection) {
       const ids=new Set(photos.map(p=>p.id));
+      checkDraftPhotos(records,ids);
       const profile=JSON.parse(records['ours-profile-v1']||'{}');
       if(profile?.photoId && !ids.has(profile.photoId)) throw new Error('封面照片尚未下载，请先同步或更换封面再导出。');
       for(const m of JSON.parse(records['ours-memories-v1']||'[]')) {
